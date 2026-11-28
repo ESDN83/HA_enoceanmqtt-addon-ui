@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.8.7-beta15] - 2026-11-28 (beta channel)
+
+### Fixed
+
+- **Menu button visible in the HA light theme.** Inside Home Assistant the
+  top bar takes HA's header colours, which are light in the light theme, but
+  the menu button and title stayed white, so the button was invisible on
+  phones. They now follow HA's header text colour. PR #78 by arno0392.
+- **Add Device button on the Devices page is translated**; it stayed in
+  English in every language. PR #78.
+
 ## [1.8.7-beta14] - 2026-11-26 (beta channel)
 
 ### Changed
