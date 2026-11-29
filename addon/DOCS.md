@@ -138,8 +138,21 @@ device; the field suggests the existing Home Assistant areas, and a new name
 creates a new area. Existing entity IDs and areas never change. A name set in
 Home Assistant wins over Description; use "reset to default name" there to get
 Description back. *Model* holds the hardware type, such as FUD14, and shows as
-"FUD14 (A5-38-08)" in Home Assistant; empty shows the profile. Picking a device
+"FUD14 (A5-38-08)" in Home Assistant; empty shows the profile. A two-channel
+module shows as one device named after the manufacturer and its Model, for
+example "NodOn SIN-2-2-01", or the profile when Model is empty. Picking a device
 from the catalog fills in Model, no longer Description.
+
+**Two-channel modules with one channel missing.** A two-channel module
+(D2-01-11, D2-01-12) needs one device per output. When only one of the two is
+configured, for example after a manual entry, an import or a change from
+sensor to light, the device list and the device page show an *Add channel*
+button. It creates the other channel with the same address, profile, sender
+ID, role, room and settings, named after the device with ` CH1` or ` CH2` at
+the end. A channel suffix the name already has is replaced, and a name longer
+than 64 characters is cut so the suffix fits. Device names are limited to 64
+characters in the form. The description is not copied: it names the
+channel's switch in Home Assistant, so give the new channel its own.
 
 ![Settings](https://github.com/user-attachments/assets/370072b1-7219-4566-a733-2c9e58b018fa)
 
@@ -380,6 +393,96 @@ Teach-In" has to be clicked several times in a row:
 - The valve uses its own temperature sensor. Summer mode makes it report only
   every few hours.
 
+
+### Radiator Valves A5-20-04 and A5-20-06
+
+Paired and controlled like A5-20-01 above. A5-20-04 is confirmed with the
+HORA SmartDrive MX; A5-20-06 is not yet confirmed on a real valve. Leave the
+type at Sensor: a valve has no light, switch or cover role, and the app
+ignores one.
+
+- **A5-20-04**: Target Temperature 10-30 °C, Valve Setpoint, Control Mode;
+  no Summer Mode. Feed temperature, local set point, failure code, battery
+  and button lock as sensors.
+- **A5-20-06** (e.g. Micropelt MVA-005): Target Temperature 0-40 °C in
+  0.5 °C steps, Summer Mode. Window open, actuator obstructed, battery and
+  radio status as sensors.
+
+### Multi-Sensors D2-14-30 and D2-14-41
+
+Added with Manual Entry. D2-14-30 reports smoke, temperature, humidity,
+comfort and air analysis plus maintenance flags; D2-14-41 temperature,
+humidity, illuminance, a contact and acceleration. Not yet confirmed on real
+hardware.
+
+### Ventilation Units D2-50 (Heat Recovery)
+
+Paired with interactive teach-in. The unit gets a **Ventilation Mode** select
+(off, level 1-4, automatic, on demand, supply air only, exhaust air only)
+and a **Request Status** button; temperatures, air flows, fan speeds, filter
+maintenance, heaters and bypass as sensors. Not yet confirmed on a real unit.
+
+### Secure Devices (Encrypted Telegrams)
+
+Devices that send encrypted telegrams (VAES with CMAC and rolling code) work
+after their secure teach-in: create the device with its profile, or start
+Teach-In, then trigger the secure teach-in on the device. The key stays in
+the app's data folder and is deleted with the device. Backups and exports
+include the keys, so a restored secure device works without a new teach-in:
+keep backups private. No pre-shared key. Secure PTM
+210/215 rocker switches are added as F6-02-01 (or F6-02-02) and then report
+their buttons like an unencrypted rocker.
+
+**Encrypted sending** (on the device page, needs a sender ID) is for devices
+that require encrypted commands. Put the device into pairing mode and press
+*Send key*; from then on every command addressed to it is encrypted. The
+device does not confirm the key: if it ignores commands afterwards, press
+*Stop*. After restoring an old backup, send the key again. Commands longer
+than 5 data bytes cannot be encrypted. Tested with simulated telegrams only.
+
+### More Sensor Profiles
+
+Since 1.8.7 these profiles have entities in Home Assistant: A5-04-04,
+A5-06-02, A5-09-0C (VOC), A5-10-03/05/10/12 (room units), A5-12-00 (counter),
+A5-13-01 to 06 (weather stations, use A5-13-01), A5-30-04, D2-03-0A (push
+button), D2-06-01 (window sensor), F6-04-01 (key card), F6-05-01 (water leak).
+The buttons of D2-03-0A and D2-06-01 are events and device triggers.
+
+### OPUS BRiDGE and Other QR Code Pairing
+
+**Add Device, QR Code** is the quickest way: enter a name and the text of the
+QR label, optionally the type and room. The app reads the address from the
+label, uses the transceiver's Base ID as sender, pairs the device and adds it
+with the profile the device reports. If pairing fails, nothing is added.
+
+
+Some actuators, such as OPUS BRiDGE, are not paired with a button but through
+the security code on their QR label (Remote Commissioning). Create the device
+with its address, profile (e.g. D2-01-03), role and a free sender ID, then
+open it and use **Pair with QR code**: enter the text of the QR code. The app
+writes its sender ID into the device's link table next to the wall switches
+it already has, which stay. The commands are handed to the transceiver as
+remote management packets, so a USB300 or TCM310 builds the radio telegrams
+itself; a transceiver or gateway that cannot do that gets telegrams built by
+the app. The entry uses the profile the device reports about itself; if it
+differs from the one you configured, the result shows it and you can change
+the profile. Use the transceiver's Base ID as the sender ID. Confirmed on an
+OPUS 563.010; other devices are still experimental. Never post the QR code or
+its security code publicly, it unlocks the device.
+
+### Automation Blueprints
+
+Under **Settings, Automation Blueprints** the app offers ready-made
+automations for devices you have: a rocker controls a light (tap on/off, hold
+to dim), a smoke alarm notification, a window that pauses heating. A
+blueprint is installed in Home Assistant only when you press Install, so no
+unused blueprints pile up. Create an automation from it in Home Assistant
+under Settings, Automations, Blueprints.
+
+### Relays and Dimmers on D2-01 as a Light
+- Set up as **Light**, a D2-01 module shows a brightness slider only if its
+  type can dim: D2-01-02, 03, 04, 05, 09 and 16. A relay such as the NodOn
+  SIN-2-2-01 (D2-01-12) is an on/off light.
 
 ### Pilot Wire Heating Modules (D2-01-0C, e.g. NodOn SIN-2-FP-21)
 - Pair the module with **Teach-In**; it needs a Sender ID, which the teach-in

@@ -16,15 +16,25 @@ from typing import Optional, Callable, List, Dict, Any
 from dataclasses import dataclass
 
 from core.rocker_events import is_rocker
+from core.button_events import has_button_events
+from core.profile_mappings import MERGE_EEPS, merge_state as merge_profile_state
+from core.valve_control import is_valve
+from core.ventilation import is_ventilation, merge_state as merge_ventilation_state
+from core.secure import RORG_SEC, RORG_SEC_ENCAPS, RORG_SEC_TI, SecureSendError
+from core.recom import RORG_SYS_EX
 
 logger = logging.getLogger(__name__)
 
 # ESP3 Protocol constants
 SYNC_BYTE = 0x55
 PACKET_TYPE_RADIO = 0x01
+RORG_ADT = 0xA6  # addressed destination telegram
 PACKET_TYPE_RESPONSE = 0x02
 PACKET_TYPE_EVENT = 0x04
 PACKET_TYPE_COMMON_COMMAND = 0x05
+# Remote management: the module builds and parses the SYS_EX telegrams
+# itself (ESP3 2.1.8 / 2.7.1). ADR-0051.
+PACKET_TYPE_REMOTE_MAN = 0x07
 
 # Common commands
 CO_RD_VERSION = 0x03
@@ -51,6 +61,7 @@ KEEPALIVE_MISSES_BEFORE_RECONNECT = 2
 
 # Response return codes
 RET_OK = 0x00
+RET_NOT_SUPPORTED = 0x02
 
 # Transmit pacing. The transceiver has one radio and a small transmit queue,
 # and its response packets carry no sequence number. Only one ESP3 request may
@@ -221,6 +232,11 @@ class SerialHandler:
         self.pilot_wire = None
         # Rocker button events and device triggers (#56, ADR-0042); set by main.
         self.rocker_events = None
+        self.button_events = None
+        # Keys of secure devices (core.secure.SecureDevices), set by main
+        self.secure = None
+        # Remote Commissioning (core.recom.Recom), set by main
+        self.recom = None
         self._base_id: Optional[int] = None
         self._response_future: Optional[asyncio.Future] = None
         # Guards every conversation with the transceiver, radio telegrams and
@@ -541,6 +557,8 @@ class SerialHandler:
                         self._response_future.set_result(packet_data)
                 elif packet_type == PACKET_TYPE_EVENT:
                     self._log_event(packet_data)
+                elif packet_type == PACKET_TYPE_REMOTE_MAN:
+                    self._process_remote_man(packet_data, optional_data)
 
             except asyncio.CancelledError:
                 break
@@ -737,6 +755,15 @@ class SerialHandler:
         # Extract actual data (between RORG and sender ID)
         payload = data[1:-5]
 
+        # An addressed telegram can arrive ADT-encapsulated (RORG 0xA6:
+        # original RORG, its data, destination ID). Remote Commissioning
+        # answers are addressed, so they may come this way (#67).
+        if rorg == RORG_ADT and len(payload) >= 6:
+            logger.debug(f"RX [0x{sender_id:08X}] ADT to 0x{int.from_bytes(payload[-4:], 'big'):08X}, "
+                         f"inner RORG {payload[0]:02X}")
+            rorg = payload[0]
+            payload = payload[1:-4]
+
         # Get signal strength from optional data
         # ESP3 RADIO_ERP1 optional data: SubTelNum (1), Destination ID (4),
         # dBm (1, negated), Security Level (1). 0xFF = not available.
@@ -758,7 +785,9 @@ class SerialHandler:
             dbm=dbm
         )
 
-        logger.debug(f"RX [{telegram.sender_hex}] RORG={telegram.rorg_hex} Data={telegram.data.hex().upper()} dBm={telegram.dbm}")
+        # A secure teach-in carries the device key: never in the log (#62).
+        shown = "(secure teach-in, not logged)" if rorg == RORG_SEC_TI else telegram.data.hex().upper()
+        logger.debug(f"RX [{telegram.sender_hex}] RORG={telegram.rorg_hex} Data={shown} dBm={telegram.dbm}")
 
         # Our own telegram, sent back by a repeater with our sender ID in it.
         # It is not a device, so it stays out of the unknown device list and
@@ -768,6 +797,50 @@ class SerialHandler:
                 or self.device_manager.get_device_by_address(telegram.sender_hex) is None):
             logger.debug(f"RX [{telegram.sender_hex}] own telegram, repeated back")
             return
+
+        # Remote Commissioning answers (SYS_EX, #67, ADR-0047)
+        if telegram.rorg == RORG_SYS_EX and self.recom is not None:
+            self.recom.handle_rx(telegram)
+            return
+
+        # Secure telegrams (#62, ADR-0046). A secure teach-in stores the key:
+        # only while a teach-in session runs or for a configured address, so
+        # nobody in range can plant a key unasked. Secure data is verified
+        # and decrypted, then handled as the plain telegram it carries.
+        if self.secure is not None and telegram.rorg in (RORG_SEC_TI, RORG_SEC, RORG_SEC_ENCAPS):
+            configured = (self.device_manager is not None
+                          and self.device_manager.get_device_by_address(telegram.sender_hex) is not None)
+            if telegram.rorg == RORG_SEC_TI:
+                if configured or self._teach_in_callback is not None:
+                    self.secure.teach_in(telegram.sender_hex, telegram.data)
+                else:
+                    logger.info(f"Secure teach-in from {telegram.sender_hex} ignored, no teach-in session")
+                return
+            plain = self.secure.decrypt(telegram.sender_hex, telegram.rorg, telegram.data)
+            if plain is None:
+                if not self.secure.known(telegram.sender_hex):
+                    logger.info(f"Secure telegram from {telegram.sender_hex}: no key, teach the device in first")
+                return
+            inner_rorg, inner_data = plain
+            if inner_rorg is None:
+                # 0x30 carries no RORG: decode with the configured profile
+                device = self.device_manager.get_device_by_address(telegram.sender_hex) if configured else None
+                if device is None:
+                    return
+                inner_rorg = int(str(device.rorg), 16)
+            status = telegram.status
+            if telegram.rorg == RORG_SEC and inner_rorg == 0xF6 and self.secure.is_switch(telegram.sender_hex):
+                # A secure PTM switch sends a D2-03-00 code, not an RPS
+                # byte; without this every press decoded as a release (#62).
+                from core.secure import ptm_to_rps
+                rps = ptm_to_rps(inner_data)
+                if rps is None:
+                    logger.debug(f"RX [{telegram.sender_hex}] secure switch code {inner_data.hex()} unknown")
+                    return
+                inner_data, status = bytes([rps[0]]), rps[1]
+            telegram = RadioTelegram(rorg=inner_rorg, data=inner_data, sender_id=sender_id,
+                                     status=status, dbm=telegram.dbm)
+            logger.debug(f"RX [{telegram.sender_hex}] decrypted RORG={telegram.rorg_hex} Data={telegram.data.hex().upper()}")
 
         # Check if this is a teach-in telegram.
         # Only treat as teach-in if the sender is NOT already configured:
@@ -974,10 +1047,83 @@ class SerialHandler:
         except Exception as e:
             logger.error(f"UTE teach-in response to 0x{destination:08X} not sent: {e}")
 
+    async def send_radio_addressed(self, rorg: int, sender_id: int, data: bytes, destination: int,
+                                   label: str = "", secret: bool = False) -> bool:
+        """One telegram of any RORG to one device, e.g. a SYS_EX part (#67).
+        secret keeps the data out of the log (a security code)."""
+        try:
+            packet = self._build_radio_packet(sender_id, rorg, data, destination, 0x00)
+        except SecureSendError as e:
+            logger.error(f"Not sent to 0x{destination:08X}: {e}")
+            return False
+        line = _radio_log_line(rorg, b"" if secret else data, destination)
+        async with self._tx_slot():
+            return await self._send_radio_packet(packet, label or f"RORG {rorg:02X}", line)
+
+    async def send_secure_teach_in(self, sender_id: int, destination: int, parts: int = 3) -> bool:
+        """Hand a new key to a device. Three telegrams are addressed to it,
+        two are broadcast (they are too long to be addressed). The key is in
+        them, so their data is never logged."""
+        target = destination if parts == 3 else 0xFFFFFFFF
+        address = f"0x{destination:08X}"
+        telegrams = self.secure.start_sending(address, parts)
+        for i, data in enumerate(telegrams):
+            if not await self.send_radio_addressed(RORG_SEC_TI, sender_id, data, target,
+                                                   f"secure teach-in {i + 1}/{parts}", secret=True):
+                self.secure.stop_sending(address)
+                return False
+            await asyncio.sleep(0.1)
+        logger.info(f"Secure teach-in sent to {address} ({parts} telegrams)")
+        return True
+
+    async def send_remote_man(self, function: int, manufacturer: int, data: bytes,
+                              destination: int, label: str = "", secret: bool = False) -> int:
+        """A remote management command as ESP3 REMOTE_MAN_COMMAND: the module
+        builds the SYS_EX telegrams and sends them from its chip ID, as
+        EnOcean's own tools and FHEM do (ADR-0051). Returns the module's
+        return code, or -1 when it did not acknowledge. RET_NOT_SUPPORTED
+        means the module (or a gateway in front of it) cannot do this."""
+        packet = self._build_remote_man_packet(function, manufacturer, data, destination)
+        shown = "" if secret else data.hex()
+        line = (f"TX ReMan: fn=0x{function:03X}, manufacturer=0x{manufacturer:03X}, "
+                f"Data={shown}, Dest={destination:08X}")
+        async with self._tx_slot():
+            ret = await self._send_packet_code(packet, label or f"ReMan 0x{function:03X}", line)
+        return -1 if ret is None else ret
+
+    def _build_remote_man_packet(self, function: int, manufacturer: int, data: bytes,
+                                 destination: int) -> bytes:
+        """ESP3 packet type 7: function (2), manufacturer (2), message data;
+        optional destination (4), source 0 = the module's chip ID (4), dBm
+        0xFF (send), send with delay (1 only for a broadcast)."""
+        packet_data = function.to_bytes(2, "big") + manufacturer.to_bytes(2, "big") + data
+        delay = 1 if destination == 0xFFFFFFFF else 0
+        optional = destination.to_bytes(4, "big") + bytes(4) + bytes([0xFF, delay])
+        header = bytes([(len(packet_data) >> 8) & 0xFF, len(packet_data) & 0xFF,
+                        len(optional), PACKET_TYPE_REMOTE_MAN])
+        return (bytes([SYNC_BYTE]) + header + bytes([crc8(header)])
+                + packet_data + optional + bytes([crc8(packet_data + optional)]))
+
+    def _process_remote_man(self, data: bytes, optional: bytes):
+        """A remote management answer the module has already decoded."""
+        if len(data) < 4:
+            return
+        function = int.from_bytes(data[0:2], "big") & 0xFFF
+        manufacturer = int.from_bytes(data[2:4], "big") & 0x7FF
+        source = int.from_bytes(optional[4:8], "big") if len(optional) >= 8 else 0
+        logger.debug(f"RX ReMan [{source:08X}]: fn=0x{function:03X}, "
+                     f"manufacturer=0x{manufacturer:03X}, Data={data[4:].hex()}")
+        if self.recom is not None:
+            self.recom.handle_message(source, function, bytes(data[4:]))
+
     async def send_vld_addressed(self, sender_id: int, data: bytes, destination: int,
                                  label: str = "") -> bool:
         """One VLD (D2) telegram to one device, e.g. a pilot wire command."""
-        packet = self._build_radio_packet(sender_id, 0xD2, data, destination, 0x00)
+        try:
+            packet = self._build_radio_packet(sender_id, 0xD2, data, destination, 0x00)
+        except SecureSendError as e:
+            logger.error(f"Not sent to 0x{destination:08X}: {e}")
+            return False
         line = _radio_log_line(0xD2, data, destination)
         async with self._tx_slot():
             ok = await self._send_radio_packet(packet, label or "VLD", line)
@@ -988,7 +1134,11 @@ class SerialHandler:
     async def send_4bs_addressed(self, sender_id: int, data: bytes, destination: int,
                                  label: str = "") -> bool:
         """One 4BS telegram to one device, e.g. a valve's reply (ADR-0029)."""
-        packet = self._build_radio_packet(sender_id, 0xA5, data, destination, 0x00)
+        try:
+            packet = self._build_radio_packet(sender_id, 0xA5, data, destination, 0x00)
+        except SecureSendError as e:
+            logger.error(f"Not sent to 0x{destination:08X}: {e}")
+            return False
         line = _radio_log_line(0xA5, data, destination)
         async with self._tx_slot():
             ok = await self._send_radio_packet(packet, label or "4BS", line)
@@ -1098,6 +1248,11 @@ class SerialHandler:
         except (ValueError, AttributeError, TypeError):
             expected_rorg = telegram.rorg  # unparsable profile RORG: decode anyway
 
+        # A weather station sends several A5-13 layouts, told apart by their
+        # identifier; only A5-13-01 describes them all (ADR-0055).
+        if str(device.eep_id).upper() in ("A5-13-02", "A5-13-03", "A5-13-04", "A5-13-05", "A5-13-06"):
+            profile = self.eep_manager.get_profile("A5-13-01") or profile
+
         if telegram.rorg == expected_rorg:
             # Decode telegram using EEP profile
             decoded = self._decode_telegram(telegram, profile)
@@ -1185,8 +1340,12 @@ class SerialHandler:
 
             for target in targets:
                 payload = dict(decoded)
-                if self.valve_control is not None and str(target.eep_id).upper() == "A5-20-01":
+                if self.valve_control is not None and is_valve(target):
                     payload.update(self.valve_control.state_fields(target.name))
+                if is_ventilation(target) and self.mqtt_handler is not None:
+                    payload = merge_ventilation_state(self.mqtt_handler.get_last_state(target.name), payload)
+                if str(target.eep_id).upper() in MERGE_EEPS and self.mqtt_handler is not None:
+                    payload = merge_profile_state(self.mqtt_handler.get_last_state(target.name), payload)
                 if self.pilot_wire is not None and self.pilot_wire.meters(target):
                     payload = self.pilot_wire.merge_state(target, payload)
                 if d2_01_status:
@@ -1246,6 +1405,9 @@ class SerialHandler:
                 logger.debug(f"TX MQTT [{target.name}] Published state to {self.mqtt_handler.prefix}/{target.name}/state")
                 if self.rocker_events is not None and is_rocker(target):
                     await self.rocker_events.handle(target, decoded, telegram.status)
+                if (self.button_events is not None and has_button_events(target.eep_id)
+                        and not target.actuator_type):
+                    await self.button_events.handle(target, decoded)
 
         return device.name, device.eep_id, decoded
 
@@ -1498,7 +1660,9 @@ class SerialHandler:
         puts it, holds its ID. Fields without a command tag always apply, and
         if no group matches everything is decoded as before. ADR-0032.
         A5-38-08 names its command field COM, not CMD: without it a dimming
-        status (COM 2) was decoded with the switching fields too (#51).
+        status (COM 2) was decoded with the switching fields too (#51). D2-50
+        ventilation units and D2-06-01 name it MT (message type): a basic
+        status came out with the extended status fields over it (#61).
         """
         groups: Dict[str, list] = {}
         untagged = []
@@ -1509,7 +1673,7 @@ class SerialHandler:
             return fields
         matched = []
         for cmd, group in groups.items():
-            cmd_field = next((f for f in group if f.get("shortcut") in ("CMD", "COM")), None)
+            cmd_field = next((f for f in group if f.get("shortcut") in ("CMD", "COM", "MT", "ID")), None)
             if cmd_field is None:
                 continue
             shift = data_bits - cmd_field.get("offset", 0) - cmd_field.get("size", 4)
@@ -1521,6 +1685,8 @@ class SerialHandler:
                     matched.extend(group)
             except (TypeError, ValueError):
                 continue
+        if not matched and any(f.get("shortcut") == "ID" for g in groups.values() for f in g):
+            return untagged  # A5-13: an identifier the profile does not know
         return untagged + matched if matched else fields
 
     def _decode_telegram(self, telegram: RadioTelegram, profile) -> Dict[str, Any]:
@@ -1660,6 +1826,18 @@ class SerialHandler:
         (switches and covers) silent and made a field log readable only by
         counting response packets.
         """
+        ret = await self._send_packet_code(packet, label, telegram)
+        if ret is None:
+            return False
+        if ret != RET_OK:
+            logger.warning(f"Transceiver rejected {label}: return code 0x{ret:02X}")
+            return False
+        return True
+
+    async def _send_packet_code(self, packet: bytes, label: str, telegram: str = ""):
+        """Write one packet, return the module's return code (None when it
+        did not answer or the transport failed). Call while holding
+        _tx_slot()."""
         loop = asyncio.get_running_loop()
         self._response_future = loop.create_future()
         try:
@@ -1671,21 +1849,17 @@ class SerialHandler:
             logger.warning(
                 f"No transceiver ack for {label} within {TX_RESPONSE_TIMEOUT * 1000:.0f} ms"
             )
-            return False
+            return None
         except TransportLostError as e:
             logger.error(f"Transport error sending {label}: {e}")
-            return False
+            return None
         except (ConnectionError, serial.SerialException, OSError) as e:
             logger.error(f"Transport error sending {label}: {e}")
             self._connected = False
-            return False
+            return None
         finally:
             self._response_future = None
-
-        if ret and ret[0] != RET_OK:
-            logger.warning(f"Transceiver rejected {label}: return code 0x{ret[0]:02X}")
-            return False
-        return True
+        return ret[0] if ret else RET_OK
 
     async def _send_command(self, command_code: int) -> bytes:
         """Send an ESP3 common command and wait for response.
@@ -2200,7 +2374,13 @@ class SerialHandler:
 
     def _build_radio_packet(self, sender_id: int, rorg: int, data: bytes,
                             destination: int = 0xFFFFFFFF, status: int = None) -> bytes:
-        """Assemble an ESP3 RADIO_ERP1 packet."""
+        """Assemble an ESP3 RADIO_ERP1 packet. Every transmit path ends here,
+        so this is where a telegram to a secure device is encrypted: none can
+        leave it out (ADR-0056)."""
+        if (destination != 0xFFFFFFFF and self.secure is not None
+                and self.secure.must_encrypt(f"0x{destination:08X}", rorg)):
+            rorg, data = self.secure.encrypt(f"0x{destination:08X}", rorg, bytes(data))
+            status = 0x00
         # RORG + data + sender_id (4 bytes) + status (1 byte)
         sender_bytes = sender_id.to_bytes(4, 'big')
         if status is None:
@@ -2236,7 +2416,11 @@ class SerialHandler:
             logger.error("Cannot send - not connected")
             return False
 
-        packet = self._build_radio_packet(sender_id, rorg, data, destination, status)
+        try:
+            packet = self._build_radio_packet(sender_id, rorg, data, destination, status)
+        except SecureSendError as e:
+            logger.error(f"Not sent to 0x{destination:08X}: {e}")
+            return False
         label = f"RORG={rorg:02X} Data={data.hex()} Dest={destination:08X}"
         telegram = _radio_log_line(rorg, data, destination)
 

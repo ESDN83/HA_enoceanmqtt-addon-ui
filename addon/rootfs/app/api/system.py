@@ -24,6 +24,21 @@ from app_version import VERSION
 logger = logging.getLogger(__name__)
 
 
+def _restore_secure_keys(request, data) -> int:
+    """Secure device keys from a backup or import (#62). Also drops keys of
+    devices the restore removed."""
+    serial_handler = getattr(request.app.state, "serial_handler", None)
+    secure = getattr(serial_handler, "secure", None)
+    dm = request.app.state.device_manager
+    if secure is None or dm is None:
+        return 0
+    configured = [d.address for d in dm.devices.values() if d.address]
+    if data is None:
+        secure.prune(configured)
+        return 0
+    return secure.restore(data, configured)
+
+
 def _discovery_snapshot(request) -> Dict[str, List[tuple]]:
     """(component, unique_id) of every configured device, by device name."""
     state = request.app.state
@@ -86,6 +101,52 @@ async def _republish_after_restore(request):
         logger.info("Re-published discovery and states after restore")
     except Exception as e:
         logger.error(f"Re-publish after restore failed: {e}")
+
+
+@router.get("/blueprints")
+async def list_blueprints(request: Request) -> Dict[str, Any]:
+    """Blueprints that fit a configured device, and whether Home Assistant
+    already has them (#57). Only these are offered in the UI."""
+    from core import blueprints as bps
+    dm = request.app.state.device_manager
+    mm = request.app.state.mapping_manager
+    devices = list(dm.devices.values()) if dm else []
+    installed = None
+    try:
+        (existing,) = await _ha_ws([{"type": "blueprint/list", "domain": "automation"}])
+        installed = set(existing or {})
+    except Exception as e:
+        logger.debug(f"Could not list Home Assistant blueprints: {e}")
+    out = []
+    for bp in bps.BLUEPRINTS:
+        names = bps.matching_devices(bp, devices, mm)
+        if not names:
+            continue
+        out.append({"id": bp["id"], "name": bp["name"], "devices": names,
+                    "installed": None if installed is None else bps.ha_path(bp) in installed})
+    return {"blueprints": out, "ha_reachable": installed is not None}
+
+
+@router.post("/blueprints/{bp_id}/install")
+async def install_blueprint(bp_id: str, request: Request) -> Dict[str, Any]:
+    """Save one blueprint in Home Assistant, on the user's button press. An
+    existing one is left as it is (#57, ADR-0046)."""
+    from core import blueprints as bps
+    bp = bps.find(bp_id)
+    if bp is None:
+        raise HTTPException(status_code=404, detail="Unknown blueprint")
+    dm = request.app.state.device_manager
+    if not bps.matching_devices(bp, list(dm.devices.values()) if dm else [], request.app.state.mapping_manager):
+        raise HTTPException(status_code=400, detail="No matching device is configured")
+    try:
+        await _ha_ws([{"type": "blueprint/save", "domain": "automation",
+                       "path": bps.ha_path(bp), "yaml": bps.read_yaml(bp)}])
+    except Exception as e:
+        if "already" in str(e).lower():
+            return {"status": "exists", "path": bps.ha_path(bp)}
+        raise HTTPException(status_code=502, detail=f"Home Assistant refused the blueprint: {e}")
+    logger.info(f"Blueprint installed in Home Assistant: {bps.ha_path(bp)}")
+    return {"status": "installed", "path": bps.ha_path(bp)}
 
 
 @router.get("/ha-areas")
@@ -205,6 +266,11 @@ async def export_all(request: Request):
         if os.path.exists(overrides_file):
             zf.write(overrides_file, "mapping_overrides.yaml")
 
+        # Keys of secure devices (#62)
+        secure_file = os.path.join(config_path, "secure_devices.yaml")
+        if os.path.exists(secure_file):
+            zf.write(secure_file, "secure_devices.yaml")
+
         # Add export metadata
         metadata = {
             "exported_at": datetime.now().isoformat(),
@@ -245,6 +311,7 @@ async def import_all(file: UploadFile = File(...), request: Request = None) -> D
             "eep_xml": False
         }
 
+        secure_data = None
         with zipfile.ZipFile(zip_buffer, 'r') as zf:
             for filename in zf.namelist():
                 if filename in ("devices.json", "devices.yaml"):
@@ -308,6 +375,11 @@ async def import_all(file: UploadFile = File(...), request: Request = None) -> D
                     async with aiofiles.open(overrides_path, 'w') as f:
                         await f.write(yaml.dump(overrides_data, default_flow_style=False, allow_unicode=True))
                     imported["mapping_overrides"] = True
+
+                elif filename == "secure_devices.yaml":
+                    secure_data = yaml.safe_load(zf.read(filename)) or {}
+
+        imported["secure_keys"] = _restore_secure_keys(request, secure_data)
 
         # Reinitialize EEP manager if any EEP-related data was imported
         eep_manager = request.app.state.eep_manager
@@ -503,6 +575,11 @@ async def create_backup(request: Request) -> Dict[str, Any]:
         if os.path.exists(overrides_file):
             zf.write(overrides_file, "mapping_overrides.yaml")
 
+        # Keys of secure devices (#62): without them a restore needs a new teach-in
+        secure_file = os.path.join(config_path, "secure_devices.yaml")
+        if os.path.exists(secure_file):
+            zf.write(secure_file, "secure_devices.yaml")
+
         # Metadata
         metadata = {
             "exported_at": datetime.now().isoformat(),
@@ -567,6 +644,7 @@ async def restore_backup(filename: str, request: Request) -> Dict[str, Any]:
     }
 
     try:
+        secure_data = None
         with zipfile.ZipFile(filepath, 'r') as zf:
             # A backup holds the complete set of the user's profiles and the
             # removed-bundled marks, so a restore replaces them rather than
@@ -625,6 +703,11 @@ async def restore_backup(filename: str, request: Request) -> Dict[str, Any]:
                     async with aiofiles.open(overrides_path, 'w') as f:
                         await f.write(yaml.dump(overrides_data, default_flow_style=False, allow_unicode=True))
                     imported["mapping_overrides"] = True
+
+                elif name == "secure_devices.yaml":
+                    secure_data = yaml.safe_load(zf.read(name)) or {}
+
+        imported["secure_keys"] = _restore_secure_keys(request, secure_data)
 
         # Reinitialize EEP manager if any EEP-related data was restored
         if eep_manager and (imported.get("eep_xml") or imported.get("custom_profiles", 0) > 0

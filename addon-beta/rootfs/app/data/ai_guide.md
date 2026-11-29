@@ -236,8 +236,8 @@ configs are cleared, unless a remaining device publishes the same unique ID.
 - Paired and answered like A5-20-01: interactive teach-in, the valve's
   teach-in query is answered and the sender ID stored.
 - A valve has no role: `actuator_type` is stored empty for A5-20-01/04/06
-  and ignored in discovery (since 1.8.7-beta11; a role set before hid all
-  valve entities, #60). Entities missing after teach-in with an older beta:
+  and ignored in discovery (since 1.8.7; a role set before hid all
+  valve entities, #60). Entities missing after teach-in with a version before 1.8.7:
   delete the device and teach it in again.
 - A5-20-04: Target Temperature 10-30 °C, no Summer Mode. Entities Valve
   Position, Temperature, Feed Temperature, Local Set Point, Failure, Failure
@@ -258,7 +258,7 @@ configs are cleared, unless a remaining device publishes the same unique ID.
   supply air only, exhaust air only) and *Request Status*; all other values
   as sensors, from the basic and the extended status.
 
-### Profiles with entities since 1.8.7-beta13 (not confirmed on hardware)
+### Profiles with entities since 1.8.7 (not confirmed on hardware)
 - A5-04-04, A5-06-02, A5-09-0C, A5-10-03/05/10/12, A5-12-00, A5-13-01 to 06,
   A5-30-04, D2-03-0A, D2-06-01, F6-04-01, F6-05-01: sensors, Manual Entry.
 - A5-13 weather stations send several layouts from one address: configure
@@ -275,7 +275,7 @@ configs are cleared, unless a remaining device publishes the same unique ID.
   three-telegram teach-ins are understood. Backups and exports
   carry the keys (`secure_devices.yaml`); a restore keeps a key the app
   already has for that address and drops keys of devices it removed.
-- Sending (since 1.8.7-beta13, simulated only, no hardware confirmation):
+- Sending (since 1.8.7, simulated only, no hardware confirmation):
   off until the app has sent the device a key. Device page, *Encrypted
   sending*, or `POST /api/gateway/secure-teach-in/<device name>` with
   `{"telegrams": 3}` (addressed) or 2 (broadcast), while the device is in
@@ -288,7 +288,7 @@ configs are cleared, unless a remaining device publishes the same unique ID.
   encrypted. After restoring an old backup, send the key again. ADR-0056.
 - Secure PTM 210/215 rocker switches (configured as F6-02-01/02): their
   decrypted data is a D2-03-00 code, translated to the F6 byte, so buttons
-  and rocker events work as with a plain rocker (since 1.8.7-beta11, #62,
+  and rocker events work as with a plain rocker (since 1.8.7, #62,
   ADR-0054). Before, every press decoded as a release.
 
 ### Remote Commissioning, QR code pairing (OPUS BRiDGE, since 1.8.7, experimental)
@@ -298,7 +298,7 @@ configs are cleared, unless a remaining device publishes the same unique ID.
   `{"qr": "<label text>"}`. The app unlocks the device with the label's
   security code, writes its sender ID at the next free index of the inbound
   link table (learned wall switches stay) and locks it again.
-- Since 1.8.7-beta8 the commands go to the transceiver as ESP3 remote
+- Since 1.8.7 the commands go to the transceiver as ESP3 remote
   management packets (type 7), which the USB300/TCM310 turns into radio
   telegrams. The log says `ReCom ...: commands sent as ESP3 remote
   management` or `... as SYS_EX telegrams` (fallback when the transceiver or

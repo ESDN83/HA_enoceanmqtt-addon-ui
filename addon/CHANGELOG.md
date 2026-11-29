@@ -1,5 +1,57 @@
 # Changelog
 
+## [1.8.7] - 2026-11-29
+
+QR code pairing for OPUS BRiDGE actuators, secure (encrypted) devices,
+radiator valves, ventilation units and entities for 19 more profiles.
+Fifteen beta builds; QR pairing and the HORA valve drive are confirmed on
+real hardware, the other new profiles are built from the EnOcean
+specifications and want testers.
+
+### Check after updating
+
+- **A5-20-04 and A5-20-06 valves** get new entities with proper units; the
+  generic ones from before are removed.
+- **D2-01 relays set up as a light** lose the brightness slider unless the
+  profile can dim (D2-01-02, 03, 04, 05, 09, 16). Issue #73.
+- **Two-channel modules** are named after their Model when one is set.
+
+### Added
+
+- **QR code pairing (Remote Commissioning)** in Add Device: scan or paste
+  the QR code of an OPUS BRiDGE actuator and the app pairs and adds it.
+  Confirmed on OPUS 563.010 and 563.076. Issue #67.
+- **Secure telegrams (VAES)**: secure teach-in, decryption with CMAC and
+  rolling code check, secure PTM 210/215 rockers. Keys are in backups.
+  Issue #62.
+- **Encrypted sending** to secure devices. Off until used.
+- **Radiator valves A5-20-04 and A5-20-06**, controlled like A5-20-01. HORA
+  SmartDrive MX confirmed. Issue #60.
+- **Multi-sensors D2-14-30 and D2-14-41.** Issue #59.
+- **Ventilation units D2-50-00/01/10/11**: mode select, status, indoor and
+  exhaust air temperature, heat exchanger bypass. Issue #61.
+- **Entities for 19 more profiles**, among them A5-04-04, A5-06-02,
+  A5-09-0C, A5-10-xx, A5-12-00, A5-13-01 to 06 weather stations, A5-30-04,
+  D2-03-0A and D2-06-01 (with button triggers), F6-04-01, F6-05-01.
+- **Automation blueprints from the UI**: rocker to light, smoke alarm and
+  more, offered when a matching device exists. Issue #57.
+- **Add the missing channel of a two-channel module.** PR #69 by arno0392.
+- **French translation complete.** PR #68 by arno0392.
+
+### Fixed
+
+- **Menu button invisible in the Home Assistant light theme** on phones.
+  PR #78 by arno0392.
+- **D2-50 and D2-06-01 telegrams** were decoded with every message layout at
+  once.
+- **A5-13-01 weather stations** mixed the values of their six telegram
+  layouts.
+
+### Changed
+
+- Libraries: fastapi 0.165.0, paho-mqtt 2.2.0, PyYAML 6.0.4,
+  python-multipart 0.0.34, websockets 17.4.
+
 ## [1.8.6] - 2026-11-08
 
 Rockers as device triggers, a fixed backup restore, and device names, models

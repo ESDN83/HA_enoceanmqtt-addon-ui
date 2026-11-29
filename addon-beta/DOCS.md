@@ -442,7 +442,7 @@ than 5 data bytes cannot be encrypted. Tested with simulated telegrams only.
 
 ### More Sensor Profiles
 
-Since 1.8.7-beta13 these profiles have entities in Home Assistant: A5-04-04,
+Since 1.8.7 these profiles have entities in Home Assistant: A5-04-04,
 A5-06-02, A5-09-0C (VOC), A5-10-03/05/10/12 (room units), A5-12-00 (counter),
 A5-13-01 to 06 (weather stations, use A5-13-01), A5-30-04, D2-03-0A (push
 button), D2-06-01 (window sensor), F6-04-01 (key card), F6-05-01 (water leak).

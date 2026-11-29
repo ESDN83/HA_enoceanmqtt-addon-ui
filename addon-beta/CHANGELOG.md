@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.8.7] - 2026-11-29
+
+Promoted to stable: 1.8.7-beta1 to beta15, see below. The next beta starts
+at 1.8.8-beta1.
+
 ## [1.8.7-beta15] - 2026-11-28 (beta channel)
 
 ### Fixed
