@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.8.8-beta1] - 2026-11-29 (beta channel)
+
+### Fixed
+
+- **D2-50 ventilation units showed -64 °C** for an outdoor or supply air
+  temperature the unit has no sensor for. All four temperatures now show
+  unknown then, as indoor and exhaust air already did.
+
 ## [1.8.7] - 2026-11-29
 
 Promoted to stable: 1.8.7-beta1 to beta15, see below. The next beta starts

@@ -420,7 +420,8 @@ hardware.
 Paired with interactive teach-in. The unit gets a **Ventilation Mode** select
 (off, level 1-4, automatic, on demand, supply air only, exhaust air only)
 and a **Request Status** button; temperatures, air flows, fan speeds, filter
-maintenance, heaters and bypass as sensors. Not yet confirmed on a real unit.
+maintenance, heaters and bypass as sensors. A temperature the unit has no
+sensor for (sent as -64 °C) shows as unknown. Not yet confirmed on a real unit.
 
 ### Secure Devices (Encrypted Telegrams)
 

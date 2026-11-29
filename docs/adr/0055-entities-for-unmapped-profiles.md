@@ -16,8 +16,9 @@ Status: proposed (beta).
   with A5-13-01, which alone describes all of them. Telegrams of A5-13 and
   D2-06-01 carry different fields each time, so the last state is merged in.
 - D2-03-0A and D2-06-01 buttons follow the rocker event model (ADR-0042).
-- D2-50-00 gets INT, EXHT and HBS at the offsets FHEM reads; raw 0 (-64 °C)
-  is shown as unknown.
+- D2-50-00 gets INT, EXHT and HBS at the offsets FHEM reads. Raw 0 (-64 °C)
+  of any of the four temperatures is shown as unknown (OUTT and SPLYT since
+  1.8.8-beta1).
 
 ## Consequences
 
