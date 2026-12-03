@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.8.8-beta2] - 2026-12-03 (beta channel)
+
+### Changed
+
+- **lxml 6.2.1** (was 6.1.3): security fixes in the XML parser; the app only
+  reads its bundled EEP.xml with it. Dependabot PR #79.
+- **uvicorn 0.55.0** (was 0.54.0): closes the connection when a WebSocket
+  handshake cannot be parsed. Dependabot PR #80.
+
 ## [1.8.8-beta1] - 2026-11-29 (beta channel)
 
 ### Fixed
