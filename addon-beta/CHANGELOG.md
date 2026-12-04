@@ -1,5 +1,21 @@
 # Changelog
 
+## [1.8.8-beta3] - 2026-12-04 (beta channel)
+
+### Added
+
+- **16 more devices in the Add Device help**: Eltako FTKE-rw, FFKB/FTKB,
+  FTFB, FFG7B, FFTE-rw, FT55-wg, FT4F-wg, Tipp-Funk TF-2ZT and FR62; PEHA
+  Easyclick wall transmitters and the one-channel receiver; MACO mTronic and
+  eTronic; NodOn PIR-2-1-01 and SIN-2-1-01; a generic double rocker wall
+  switch. Teach-in and telegrams of 11 of them were tested by PioTek with
+  the PioTek EnOcean Multigateway; the FT55-wg and FT4F-wg share the PTM 210
+  module with the wall switches PioTek tested. The PEHA receiver, MACO
+  eTronic and FR62 are from the manufacturers' documents and not tested on
+  hardware; the catalog says so. Two new illustrations for single and double
+  rocker switches. Contribution by PioTek (Marco Pniok), written with
+  Claude.
+
 ## [1.8.8-beta2] - 2026-12-03 (beta channel)
 
 ### Changed
