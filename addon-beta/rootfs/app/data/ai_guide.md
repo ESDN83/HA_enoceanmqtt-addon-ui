@@ -24,8 +24,9 @@ add-on APIs (e.g. ha-mcp `ha_manage_addon` in proxy mode), use the slug from
 the add-on list (`..._enocean-mqtt-ui`, beta `..._enocean-mqtt-ui-beta`):
 
 - `GET /api/ai/guide` this guide
-- `GET /api/help/devices` verified devices: profile, which way to add them,
-  teach-in steps, where the ID is, pitfalls. Check it first for the user's
+- `GET /api/help/devices` known devices: profile, which way to add them,
+  teach-in steps, where the ID is, pitfalls, and `source` (who confirmed it
+  or where the data comes from). Check it first for the user's
   device
 - `GET /openapi.json` every endpoint with its fields
 - `GET /health` MQTT and transceiver connected, device and profile count

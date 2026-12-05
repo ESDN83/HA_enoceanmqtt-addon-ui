@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.8.8-beta4] - 2026-12-05 (beta channel)
+
+### Changed
+
+- **Device search in Add Device covers every field**: source, notes,
+  teach-in steps and aliases count too, so "PioTek" finds the devices it
+  confirmed. Several words must all match ("eltako fr62"), and dashes or
+  spaces inside a word are ignored ("d20112" finds D2-01-12).
+- The hint above the search no longer claims every device was set up by a
+  user or in tests; it says each entry names who confirmed it or where its
+  data comes from.
+
 ## [1.8.8-beta3] - 2026-12-04 (beta channel)
 
 ### Added

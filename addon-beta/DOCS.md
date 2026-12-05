@@ -114,8 +114,9 @@ Home Assistant at the next start of the app.
 Wizard for adding new devices: Teach-In (the device announces itself),
 Actuator Teach-In (the app teaches an Eltako actuator) or Manual Entry. The
 page starts with a short guide: which way fits your device, where the ID is,
-what the profile is, and a searchable list of verified devices with their
-steps. Rocker switches send no teach-in: press one, take its ID from the
+what the profile is, and a searchable list of known devices with their
+steps. The search looks at every field, source and notes included, and each
+device names who confirmed it or where its data comes from. Rocker switches send no teach-in: press one, take its ID from the
 Dashboard and use Manual Entry.
 
 ### Settings
