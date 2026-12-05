@@ -513,6 +513,515 @@
       ],
       "source": "Test devices",
       "art": "sensor"
+    },
+    {
+      "id": "eltako-ftke-rw",
+      "name": "Eltako FTKE window / door contact",
+      "manufacturer": "Eltako",
+      "models": [
+        "FTKE-rw"
+      ],
+      "category": "Window / door contact (with energy generator)",
+      "method": "manual",
+      "eep": "F6-10-00",
+      "teach": [
+        "Click Enter Manually.",
+        "Open and close the window the contact sits on once. Its sender appears on the Dashboard as an unknown sender with its ID.",
+        "Enter the ID, keep the profile F6-10-00, give the device a name and save."
+      ],
+      "id_where": "The contact has no LRN button and sends no teach-in telegram. Open or close the window and take its ID from the Dashboard, under unknown senders.",
+      "notes": [
+        "The profile is F6-10-00, not D5-00-01: D5-00-01 belongs to the FTK and FTKB contacts.",
+        "The contact sends 0xF0 when the window is closed and 0xE0 when it is open, and has no middle position.",
+        "Other F6 senders in range (wall switches, window handles of neighbours) show up on the Dashboard too. Yours is the one that appears when you open or close the window."
+      ],
+      "source": "PioTek, PioTek EnOcean Multigateway; Eltako FTKE-rw manual 30000400-2 (telegrams per F6-10-00); Eltako F2L14 manual 30014067-3 (FTKE: F6-10-00; FTK, FFKB, FTKB: D5-00-01)",
+      "art": "contact"
+    },
+    {
+      "id": "peha-easyclick-wall-transmitter",
+      "name": "PEHA Easyclick wall transmitter (NOVA, DIALOG, STANDARD, AURA)",
+      "manufacturer": "PEHA",
+      "models": [
+        "Easyclick FU-BLS",
+        "NOVA",
+        "DIALOG",
+        "STANDARD",
+        "AURA"
+      ],
+      "category": "Wall switch (battery-free)",
+      "method": "manual",
+      "eep": "F6-02-01",
+      "actuator_type": "",
+      "teach": [
+        "Click Enter Manually.",
+        "Press a rocker once. Its sender appears on the Dashboard as an unknown sender with its ID.",
+        "Enter the ID, keep the profile F6-02-01, give the device a name and save."
+      ],
+      "id_where": "The wall transmitter sends no teach-in telegram. Press a rocker and take its ID from the Dashboard, under unknown senders.",
+      "notes": [
+        "Covers the Easyclick wall transmitters NOVA, DIALOG, STANDARD and AURA, two-channel and four-channel. They use the same profile.",
+        "PEHA no longer exists as a company; the devices are still in use."
+      ],
+      "source": "PioTek, PioTek EnOcean Multigateway; EnOcean Alliance product entries for Honeywell PEHA Easyclick wall transmitters NOVA (D 20.455.022 FU-BLS JR), DIALOG and STANDARD (D 80.450.02 FU-BLS N): TX-EEP F6-02-01; AURA (D 20.455.02 FU-BLS N) is listed in the same Easyclick wall transmitter family",
+      "art": "rocker",
+      "aliases": [
+        "PEHA Honeywell",
+        "Easyclick",
+        "PTM210",
+        "PTM 210",
+        "Wandsender"
+      ]
+    },
+    {
+      "id": "peha-easyclick-receiver-1ch",
+      "name": "PEHA Easyclick receiver, 1 channel (D 451 FU-EBIM, FU-BEBIM, ...)",
+      "manufacturer": "PEHA",
+      "models": [
+        "D 451 FU-EBIM o.T.",
+        "D 451 FU-BEBIM",
+        "D 451 FU-EBIM UP o.A.",
+        "D 451 FU-EBI o.T.",
+        "D 451 FU-BEBI",
+        "D 451 FU-EBI PF o.T.",
+        "D 451 FU-EBI UP o.A."
+      ],
+      "category": "Relay module, one output (D2)",
+      "method": "auto",
+      "eep": "D2-01-08",
+      "actuator_type": "switch",
+      "teach": [
+        "Click Start Teach-In.",
+        "Press the LRN button of the receiver: the red LED blinks. Keep it pressed for more than 2 seconds until the LED blinks green, then release it.",
+        "The receiver asks and the app answers within 800 ms. The red LED then stays on for 3 seconds. The app fills in profile and sender ID.",
+        "Save the device."
+      ],
+      "id_where": "The teach-in fills it in. It is also on the receiver's label.",
+      "notes": [
+        "This is PEHA's gateway teach-in (UTE), described in a separate application note and not in the manuals of the receivers. The normal teach-in of the manuals (short press of LRN, then operate the transmitter) teaches a transmitter, not a gateway.",
+        "If the red LED does not light after releasing, the receiver got no answer within 800 ms: the app was not ready or the gateway base ID was not known. Try again.",
+        "To remove the gateway binding: clear all transmitters with LRN and MODE on the receiver, or send a UTE teach-out from the gateway.",
+        "The energy measurement of the EBIM types is not shown in Home Assistant yet."
+      ],
+      "source": "PEHA Easyclick Gateway Binding Application Note (UTE for 1 and 2 channel Easyclick receivers: LRN, hold over 2 s, green LED, release, 800 ms response, 3 s red LED); PEHA manual 452 FU-EBI(M) o.T. (EEP D2-01-08, status feedback). Not tested on hardware",
+      "art": "module",
+      "aliases": [
+        "Easyclick",
+        "Honeywell PEHA",
+        "PEHA Honeywell",
+        "Empfänger",
+        "Funkempfänger",
+        "Schaltempfänger",
+        "Baldachin",
+        "Unterputz",
+        "Energiemessung",
+        "BEBIM",
+        "EBIM"
+      ]
+    },
+    {
+      "id": "maco-mtronic",
+      "name": "MACO mTronic Multisensor",
+      "manufacturer": "MACO",
+      "models": [
+        "mTronic Multisensor",
+        "mTronic",
+        "mTRONIC",
+        "FTKB-hg"
+      ],
+      "category": "Window sensor (battery, hidden in the sash)",
+      "method": "auto",
+      "eep": "A5-14-0A",
+      "actuator_type": "",
+      "teach": [
+        "Click Start Teach-In.",
+        "Choose the sensor's mode: move the magnet over the MACO logo, once for mode 1 (as delivered), twice for mode 2, three times for mode 3. The LED blinks and the sensor sends its teach-in signal.",
+        "Save the device."
+      ],
+      "id_where": "The teach-in fills it in. A mode change sends the teach-in signal again.",
+      "notes": [
+        "Mode 1: magnet in place of the locking pin at the top. Reports locked, open, tilted. Alarm in locked and tilted position. Mode 2: the same, magnet at the bottom. Mode 3: monitors only opening: reports open and closed (not locked), no alarm. All modes: battery status and detection of strong foreign magnets.",
+        "The profile is A5-14-0A. The MACO eTronic sensor uses A5-14-01. Eltako sells the same sensor as FTKB-hg.",
+        "Entities: Contact, Handle (closed, tilted, open), Vibration (alarm) and Supply Voltage. Closed means locked in modes 1 and 2.",
+        "Operate the window slower than two seconds, otherwise the sensor may raise a false alarm. A battery change keeps the mode. If an alarm locks the mode, the manual describes how to reset the lock."
+      ],
+      "source": "PioTek, PioTek EnOcean Multigateway; MACO mTRONIC installation and operating instructions (order no. 758531, status April 2019: EnOcean unidirectional 868 MHz, three modes, teach-in signal on mode change, CR1632); MACO integration guide (asset 759513: mTronic A5-14-0A, eTronic A5-14-01); EnOcean Alliance certificate MACO mTRONIC; Eltako sheet (FTKB-hg)",
+      "art": "contact",
+      "aliases": [
+        "Multisensor",
+        "Fenstersensor",
+        "Fensterkontakt",
+        "verdeckt liegend",
+        "FTKB",
+        "Eltako mTRONIC"
+      ]
+    },
+    {
+      "id": "maco-etronic",
+      "name": "MACO eTronic wireless window sensor",
+      "manufacturer": "MACO",
+      "models": [
+        "eTronic"
+      ],
+      "category": "Window sensor (battery, hidden in the sash)",
+      "method": "manual",
+      "eep": "A5-14-01",
+      "actuator_type": "",
+      "teach": [
+        "Click Enter Manually.",
+        "Open and close the window once. Its sender appears on the Dashboard as an unknown sender with its ID.",
+        "Enter the ID, keep the profile A5-14-01, give the device a name and save."
+      ],
+      "id_where": "Open or close the window and take the ID from the Dashboard, under unknown senders. MACO sells a test device (item 480525) to check the radio signal of the sensor.",
+      "notes": [
+        "The profile is A5-14-01. The MACO mTronic sensor uses A5-14-0A."
+      ],
+      "source": "MACO eTronic technical data sheet 479972 (EnOcean, EEP A5-14-01); MACO integration guide (asset 759513: mTronic A5-14-0A, eTronic A5-14-01). Not tested on hardware",
+      "art": "contact"
+    },
+    {
+      "id": "eltako-tippfunk-2zt",
+      "name": "Eltako Tipp-Funk 2-way central control pushbutton (TF-2ZT, TF-2ZT55)",
+      "manufacturer": "Eltako",
+      "models": [
+        "TF-2ZT",
+        "TF-2ZT55"
+      ],
+      "category": "Wall switch (battery-free)",
+      "method": "manual",
+      "eep": "F6-02-01",
+      "actuator_type": "",
+      "teach": [
+        "Click Enter Manually.",
+        "Press a rocker once. Its sender appears on the Dashboard as an unknown sender with its ID.",
+        "Enter the ID, keep the profile F6-02-01, give the device a name and save."
+      ],
+      "id_where": "The pushbutton sends no teach-in telegram. Press a rocker and take its ID from the Dashboard, under unknown senders.",
+      "notes": [
+        "An older Eltako Tipp-Funk device with an EnOcean PTM 210 module; many are still in use.",
+        "Eltako sells the same 2-way central control pushbutton in the current series as F2ZT55E."
+      ],
+      "source": "PioTek, PioTek EnOcean Multigateway; Eltako sensor catalogue (Tipp-Funk TF-2ZT, TF-2ZT55); EnOcean Alliance entry for the F2ZT55E 2-way central control pushbutton (TX-EEP F6-02-01)",
+      "art": "rocker2",
+      "aliases": [
+        "Tipp-Funk",
+        "tippFunk",
+        "TF-2ZT55",
+        "PTM210",
+        "PTM 210",
+        "Zentraltaster",
+        "Wandsender"
+      ]
+    },
+    {
+      "id": "eltako-ft55-wg",
+      "name": "Eltako FT55-wg wireless pushbutton (series 55)",
+      "manufacturer": "Eltako",
+      "models": [
+        "FT55-wg",
+        "FT55"
+      ],
+      "category": "Wall switch (battery-free)",
+      "method": "manual",
+      "eep": "F6-02-01",
+      "actuator_type": "",
+      "teach": [
+        "Click Enter Manually.",
+        "Press a rocker once. Its sender appears on the Dashboard as an unknown sender with its ID.",
+        "Enter the ID, keep the profile F6-02-01, give the device a name and save."
+      ],
+      "id_where": "The pushbutton sends no teach-in telegram. Press a rocker and take its ID from the Dashboard, under unknown senders.",
+      "notes": [
+        "Battery-free wireless pushbutton with an EnOcean PTM 210 module. It sends the same telegrams as every other PTM 210 wall switch."
+      ],
+      "source": "PioTek, PioTek EnOcean Multigateway (PTM 210 module only, this device itself was not tested separately); Eltako wireless pushbutton with an EnOcean PTM 210 module (profile F6-02-01)",
+      "art": "rocker1",
+      "aliases": [
+        "PTM210",
+        "PTM 210",
+        "Funktaster",
+        "Wandtaster",
+        "Wandsender",
+        "Eltako Funktaster"
+      ]
+    },
+    {
+      "id": "eltako-ft4f-wg",
+      "name": "Eltako FT4F-wg wireless pushbutton, 4 buttons",
+      "manufacturer": "Eltako",
+      "models": [
+        "FT4F-wg",
+        "FT4F"
+      ],
+      "category": "Wall switch (battery-free)",
+      "method": "manual",
+      "eep": "F6-02-01",
+      "actuator_type": "",
+      "teach": [
+        "Click Enter Manually.",
+        "Press a rocker once. Its sender appears on the Dashboard as an unknown sender with its ID.",
+        "Enter the ID, keep the profile F6-02-01, give the device a name and save."
+      ],
+      "id_where": "The pushbutton sends no teach-in telegram. Press a rocker and take its ID from the Dashboard, under unknown senders.",
+      "notes": [
+        "Battery-free wireless pushbutton with four buttons (left and right, top and bottom) and an EnOcean PTM 210 module. It sends the same telegrams as every other PTM 210 wall switch."
+      ],
+      "source": "PioTek, PioTek EnOcean Multigateway (PTM 210 module only, this device itself was not tested separately); Eltako wireless pushbutton with an EnOcean PTM 210 module (profile F6-02-01)",
+      "art": "rocker2",
+      "aliases": [
+        "PTM210",
+        "PTM 210",
+        "Funktaster",
+        "Wandtaster",
+        "Wandsender",
+        "Eltako Funktaster"
+      ]
+    },
+    {
+      "id": "generic-rocker-double",
+      "name": "Wall switch with two rockers (PTM 210 based)",
+      "manufacturer": "Any (Eltako, PEHA, OPUS, NodOn, ...)",
+      "models": [
+        "Wall switch, double rocker"
+      ],
+      "category": "Wall switch (battery-free)",
+      "method": "manual",
+      "eep": "F6-02-01",
+      "actuator_type": "",
+      "teach": [
+        "Rocker switches send no teach-in telegram, so Start Teach-In does not detect them.",
+        "Press a rocker: the switch appears in the telegram list on the Dashboard with its ID.",
+        "Manual Entry: that ID as address, profile F6-02-01, no actuator type."
+      ],
+      "id_where": "Telegram list after one press, or the label on the back of the switch module.",
+      "notes": [
+        "Switch programs of Gira, Merten, Busch-Jaeger, Schneider, OPUS, Eltako and others use the EnOcean PTM 210 module; the electronics are the same whatever the maker."
+      ],
+      "source": "PioTek, PioTek EnOcean Multigateway; Default mappings; EnOcean PTM 210 module (profile F6-02-01); tested with a single-rocker and a double-rocker wall switch",
+      "art": "rocker2",
+      "aliases": [
+        "PTM210",
+        "PTM 210",
+        "PTM 21x",
+        "Wandsender",
+        "Funk-Wandsender",
+        "Funktaster",
+        "Wandtaster",
+        "Schalterprogramm",
+        "Gira",
+        "Merten",
+        "Busch-Jaeger",
+        "Busch Jäger",
+        "Schneider",
+        "OPUS",
+        "Einzelwippe",
+        "Einfachwippe",
+        "Doppelwippe"
+      ]
+    },
+    {
+      "id": "nodon-pir-2-1-01",
+      "name": "NodOn motion detector PIR-2-1-01",
+      "manufacturer": "NodOn",
+      "models": [
+        "PIR-2-1-01"
+      ],
+      "category": "Motion detector with brightness (battery)",
+      "method": "auto",
+      "eep": "A5-07-03",
+      "actuator_type": "",
+      "teach": [
+        "Click Start Teach-In.",
+        "Press the pairing (LRN) button on the sensor once. The app fills in address and profile.",
+        "Save the device."
+      ],
+      "id_where": "The teach-in fills it in. It is also on the sensor's label.",
+      "notes": [
+        "Entities: Occupancy (motion / no motion), Illuminance (0 to 1000 lx) and Supply Voltage.",
+        "The sensor sends on every movement, when its switch-off delay (default 30 s) has run out, and as a heartbeat every 30 minutes with brightness and battery. If you switch on the availability watch, set a timeout above 30 minutes.",
+        "Battery CR123A, indoor use, range up to 30 m."
+      ],
+      "source": "PioTek, PioTek EnOcean Multigateway; NodOn PIR-2-1-0x user guide (EEP A5-07-03, 868.3 MHz, CR123A, 30 min heartbeat, 0-1000 lx, auto-off 30 s / 5 / 15 / 30 min); NodOn data sheet (EnOcean Alliance); support.nodon.fr article PIR-2-1-01",
+      "art": "sensor",
+      "aliases": [
+        "PIR",
+        "Bewegungsmelder",
+        "Bewegungssensor",
+        "Motion",
+        "Präsenzmelder",
+        "PIR-2-1-0"
+      ]
+    },
+    {
+      "id": "nodon-sin-2-1-01",
+      "name": "NodOn Multifunction Relay Switch (1 channel)",
+      "manufacturer": "NodOn",
+      "models": [
+        "SIN-2-1-01"
+      ],
+      "category": "Relay module, one output (D2)",
+      "method": "auto",
+      "eep": "D2-01-0F",
+      "actuator_type": "switch",
+      "teach": [
+        "Click Start Teach-In.",
+        "Press the button on the module three times in a row. The LED blinks red. The light should be off. The app answers and fills in profile and sender ID.",
+        "Save the device."
+      ],
+      "id_where": "The teach-in fills it in. It is also on the module's label.",
+      "notes": [
+        "One output, 10 A. Two wired inputs for wall switches; the module detects rocker or pushbutton by one press after power-up.",
+        "For a gate, garage door or door opener, switch the module to control-access mode before teaching in a switch (five short presses, LED pulses green), as NodOn's manual says.",
+        "The module can also be taught directly to sensors and wall switches with its button, without the app."
+      ],
+      "source": "PioTek, PioTek EnOcean Multigateway; NodOn user guide SIN-2-2-0x (EN, EnOcean Alliance: D2-01-12, 2 channels, pairing by triple press, remote commissioning via gateway); NodOn SIN-2-1-01 manual (D2-01-0F, pairing by triple press, control-access mode)",
+      "art": "module",
+      "aliases": [
+        "Multifunction Relay",
+        "Multifunktionsrelais",
+        "Relais",
+        "Schaltaktor",
+        "Schaltaktor 1 Kanal",
+        "Unterputz",
+        "1-Kanal",
+        "Garagentor",
+        "Türöffner"
+      ]
+    },
+    {
+      "id": "eltako-ffkb-ftkb",
+      "name": "Eltako FFKB / FTKB window and door contact (battery)",
+      "manufacturer": "Eltako",
+      "models": [
+        "FFKB-wg",
+        "FTKB-wg",
+        "FFKB",
+        "FTKB"
+      ],
+      "category": "Window / door contact (battery, FTKB with solar cell)",
+      "method": "auto",
+      "eep": "D5-00-01",
+      "actuator_type": "",
+      "teach": [
+        "Click Start Teach-In.",
+        "Pull out the insulating strip of the battery, open the housing and press the internal button once. The green LED flashes once. The app fills in address and profile.",
+        "Save the device."
+      ],
+      "id_where": "The teach-in fills it in.",
+      "notes": [
+        "Teach-in telegram 0x00000000 (D5-00-01). The contact sends 0x09 when closed and 0x08 when open, twice in a row, and the state again about every 8 minutes.",
+        "It also sends a supply voltage telegram about every 60 minutes.",
+        "The contact and the magnet must sit within 5 mm of each other when the window is closed."
+      ],
+      "source": "PioTek, PioTek EnOcean Multigateway; Eltako FFKB manual 30000423-2 (EEP D5-00-01, teach-in 0x00000000 on the internal button, voltage telegram every 60 min); Eltako FTKB manual 30000403-2 and 30000424-1 (the same profile)",
+      "art": "contact"
+    },
+    {
+      "id": "eltako-ftfb",
+      "name": "Eltako FTFB temperature and humidity sensor",
+      "manufacturer": "Eltako",
+      "models": [
+        "FTFB-wg",
+        "FTFB",
+        "FTFSB"
+      ],
+      "category": "Temperature and humidity sensor (battery)",
+      "method": "auto",
+      "eep": "A5-04-02",
+      "actuator_type": "",
+      "teach": [
+        "Click Start Teach-In.",
+        "Open the housing, pull out the insulating strip of the battery and press the inner button once. The app fills in address and profile.",
+        "Close the housing and save the device."
+      ],
+      "id_where": "The teach-in fills it in.",
+      "notes": [
+        "As delivered the profile is A5-04-02 (the jumper on one pin). With the jumper on both pins the sensor uses A5-04-03 (teach-in 0x10180D80, finer temperature): then add it with that profile. Leave the jumper as delivered unless you need it.",
+        "It sends within 2 minutes of a change and otherwise every 10 minutes. Temperature -20 to +60 °C, humidity 0 to 100 %."
+      ],
+      "source": "PioTek, PioTek EnOcean Multigateway; Eltako FTFB manual 30000559-1 (EEP A5-04-02 teach-in 0x10100D87, A5-04-03 teach-in 0x10180D80, internal button)",
+      "art": "sensor"
+    },
+    {
+      "id": "eltako-ffg7b",
+      "name": "Eltako FFG7B window handle sensor",
+      "manufacturer": "Eltako",
+      "models": [
+        "FFG7B-rw",
+        "FFG7B-am",
+        "FFG7B-al",
+        "FFG7B"
+      ],
+      "category": "Window handle sensor (battery)",
+      "method": "auto",
+      "eep": "A5-14-09",
+      "actuator_type": "",
+      "teach": [
+        "Click Start Teach-In.",
+        "Briefly hold the enclosed magnet at the marked spot of the sensor. The app fills in address and profile.",
+        "Save the device."
+      ],
+      "id_where": "The teach-in fills it in.",
+      "notes": [
+        "As delivered the profile is A5-14-09 (teach-in 0x50480D80). It reports closed, open and tilted and the battery voltage, and a status telegram every 15 minutes.",
+        "The sensor can send as F6-10-00 instead (like a Hoppe handle): with the window closed hold the magnet for 3 seconds (no cyclic sending), with the window open for 3 seconds (cyclic sending). 10 seconds at the marked spot return to A5-14-09. For F6-10-00 use the entry Window handle (rocker type), there is no teach-in telegram.",
+        "In some cases the square pin of the handle is too short; Eltako sells the extension SV7x7x14."
+      ],
+      "source": "PioTek, PioTek EnOcean Multigateway; Eltako FFG7B manual 30000443-2 (A5-14-09 teach-in 0x50480D80, F6-10-00 mode by magnet, 15 min status telegram)",
+      "art": "handle"
+    },
+    {
+      "id": "eltako-ffte-rw",
+      "name": "Eltako FFTE window and door contact (battery-free)",
+      "manufacturer": "Eltako",
+      "models": [
+        "FFTE-rw",
+        "FFTE"
+      ],
+      "category": "Window / door contact with push button (energy generator)",
+      "method": "manual",
+      "eep": "F6-10-00",
+      "actuator_type": "",
+      "teach": [
+        "Click Enter Manually.",
+        "Press and release the contact once. Its sender appears on the Dashboard as an unknown sender with its ID.",
+        "Enter the ID, keep the profile F6-10-00, give the device a name and save."
+      ],
+      "id_where": "The contact sends no teach-in telegram. Press it and take its ID from the Dashboard, under unknown senders.",
+      "notes": [
+        "The profile is F6-10-00, like the FTKE. The contact makes the energy for the telegram itself, so it has no battery.",
+        "Other F6 senders in range show up on the Dashboard too. Yours is the one that appears when you operate the contact."
+      ],
+      "source": "PioTek, PioTek EnOcean Multigateway; EnOcean Alliance product entry for the Eltako FFTE-rw (TX-EEP F6-10-00); Eltako FFTE-rw datasheet",
+      "art": "contact"
+    },
+    {
+      "id": "eltako-fr62",
+      "name": "Eltako FR62 / FR62NP switching relay (NO or NC)",
+      "manufacturer": "Eltako",
+      "models": [
+        "FR62-230V",
+        "FR62NP-230V",
+        "FR62",
+        "FR62NP"
+      ],
+      "category": "Switch actuator (62 series, NO or NC contact)",
+      "method": "actuator",
+      "eep": "F6-02-01",
+      "actuator_type": "switch",
+      "teach": [
+        "Switch learn mode on as its manual describes (62 series: learn mode on or off, no learn positions).",
+        "Actuator Teach-In: type Switch, a free sender offset. Click Send Teach-In 3 times in a row: that teaches a universal pushbutton.",
+        "Click Save device under the teach-in result."
+      ],
+      "id_where": "The NP type confirms every switching; its ID appears in the telegram list.",
+      "notes": [
+        "The FR62 has one NO or NC contact (the FR62 potential-free, the FR62NP not). Eltako lets you choose NO or NC while teaching in, by the sensor: for a pushbutton 3 taps give NO and 4 taps NC. The app teaches in with the telegram of a wireless control unit (A5-38-08); the manual does not say which contact function that gives. After the teach-in, switch it on from the app and check the contact: if it works the wrong way round, tell the maintainer.",
+        "Same teach-in as the FL62: the learn mode is open for 2 minutes after power-up while the memory is empty, the actuator confirms every teach-in and locks again 2 minutes after the last one.",
+        "Not tested with real hardware yet; the settings follow the FL62."
+      ],
+      "source": "Eltako FR62-230V manual 30100540-2 and FR62NP-230V manual 30100543-1 (learn mode, NO/NC by the number of taps, confirmation, block and unblock); the FL62 entry. Not tested on hardware",
+      "art": "knob62"
     }
   ]
 }
