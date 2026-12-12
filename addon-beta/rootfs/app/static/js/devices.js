@@ -233,6 +233,7 @@ function _deviceCard(device, group) {
                 </p>
                 ${device.description ? `<p class="card-text mb-0"><small class="text-muted">${escapeHtml(device.description)}</small></p>` : ''}
                 ${device.sender_id ? `<p class="card-text mb-0"><small class="text-muted"><i class="bi bi-arrow-left-right"></i> Sender: ${escapeHtml(device.sender_id)}</small></p>` : ''}
+                ${gatewayLineHtml(device)}
                 <p class="card-text mb-0"><small class="text-muted"><i class="bi bi-clock"></i> ${escapeHtml(_relativeTime(device._last_seen))}</small></p>
             </div>
         </div>`;
@@ -254,6 +255,7 @@ function _deviceRow(device, group) {
         <td class="d-none d-lg-table-cell">${device.actuator_type ? escapeHtml(device.actuator_type) : ''}</td>
         <td class="d-none d-md-table-cell">${device.room ? escapeHtml(device.room) : ''}</td>
         <td>${_statusBadge(device)}</td>
+        ${multiGateway() ? `<td class="d-none d-md-table-cell"><small class="text-muted">${gatewayCellHtml(device)}</small></td>` : ''}
         <td class="text-nowrap"><small class="text-muted">${escapeHtml(_relativeTime(device._last_seen))}</small></td>
         <td class="text-end">${_deviceActionsHtml(device)}</td>`;
     row.addEventListener('click', () => showDeviceDetail(device.name));
@@ -308,6 +310,7 @@ function renderDevices() {
                         <th class="d-none d-lg-table-cell">${t('devices.col_role', 'Role')}</th>
                         <th class="d-none d-md-table-cell">${t('devices.col_room', 'Room')}</th>
                         <th>${t('devices.col_status', 'Status')}</th>
+                        ${multiGateway() ? `<th class="d-none d-md-table-cell">${t('teach_in.gateway', 'Gateway')}</th>` : ''}
                         <th>${t('devices.col_last_seen', 'Last seen')}</th>
                         <th></th>
                     </tr></thead>
@@ -321,7 +324,7 @@ function renderDevices() {
                 const head = document.createElement('tr');
                 head.className = 'device-group';
                 head.dataset.group = g;
-                head.innerHTML = `<th colspan="8">${escapeHtml(label(room))}</th>`;
+                head.innerHTML = `<th colspan="${multiGateway() ? 9 : 8}">${escapeHtml(label(room))}</th>`;
                 body.appendChild(head);
             }
             members.forEach(d => body.appendChild(_deviceRow(d, g)));
@@ -346,8 +349,142 @@ function renderDevices() {
     if (searchQuery) filterDevices();
 }
 
+// Several gateways (ADR-0057). Every gateway receives every device; the app
+// keeps when and how well each one heard it (_heard). Sending goes through
+// the gateway whose Base ID range holds the sender ID; only a sender in no
+// range (a chip ID, say) goes through the gateway chosen on the device.
+let _gatewayList = null;  // null until loaded
+async function loadGatewayList() {
+    try {
+        const resp = await fetch(getApiUrl('/api/gateway/info'));
+        _gatewayList = (await resp.json()).gateways || [];
+    } catch (e) { _gatewayList = []; }
+    return _gatewayList;
+}
+function multiGateway() { return (_gatewayList || []).length > 1; }
+function gatewayOfSender(senderId) {
+    const sid = parseInt(String(senderId || '').replace(/^0x/i, ''), 16);
+    if (isNaN(sid)) return null;
+    const g = (_gatewayList || []).find(g => g.range_base_id &&
+        sid - parseInt(g.range_base_id, 16) >= 0 && sid - parseInt(g.range_base_id, 16) <= 127);
+    return g ? g.name : null;
+}
+// The gateway a device's commands go through, as the backend routes them.
+function sendGatewayOf(device) {
+    if (!device.sender_id) return null;
+    const names = (_gatewayList || []).map(g => g.name);
+    return gatewayOfSender(device.sender_id)
+        || (names.includes(device.gateway) ? device.gateway : names[0]);
+}
+// [[name, epoch, dBm]] of the current gateways that heard the device, best first.
+function heardList(device) {
+    const heard = device._heard || {};
+    return (_gatewayList || []).filter(g => heard[g.name])
+        .map(g => [g.name, heard[g.name][0], heard[g.name][1]])
+        .sort((a, b) => (b[2] || -999) - (a[2] || -999));
+}
+function _dbmText(dbm) { return dbm ? `${dbm} dBm` : t('device.no_rssi', 'no signal value'); }
+// One line for the device card: sending gateway and reception per gateway.
+function gatewayLineHtml(device) {
+    if (!multiGateway()) return '';
+    const line = html => `<p class="card-text mb-0"><small class="text-muted">${html}</small></p>`;
+    const send = sendGatewayOf(device);
+    const heard = heardList(device);
+    return (send ? line(`<i class="bi bi-send"></i> ${escapeHtml(t('device.send_gateway', 'Sends through'))} ${escapeHtml(send)}`) : '') +
+        line(`<i class="bi bi-reception-4"></i> ` + (heard.length
+            ? heard.map(([n, , dbm]) => `<span class="text-nowrap">${escapeHtml(n)} ${escapeHtml(_dbmText(dbm))}</span>`).join(' · ')
+            : escapeHtml(t('device.not_heard', 'reception not known yet'))));
+}
+// Table cell: sending gateway, then reception per gateway, best first.
+function gatewayCellHtml(device) {
+    const send = sendGatewayOf(device);
+    const heard = heardList(device);
+    const icon = '<i class="bi bi-reception-4"></i> ';
+    return (send ? `<span class="text-nowrap"><i class="bi bi-send"></i> ${escapeHtml(send)}</span><br>` : '') +
+        (heard.length ? heard.map(([n, , dbm], i) => `<span class="text-nowrap">${i ? '' : icon}${escapeHtml(n)} ${escapeHtml(_dbmText(dbm))}</span>`).join('<br>')
+                      : icon + escapeHtml(t('device.not_heard', 'reception not known yet')));
+}
+// Rows for the device details table.
+function gatewayRowsHtml(device) {
+    if (!multiGateway()) return '';
+    const send = sendGatewayOf(device);
+    const heard = heardList(device);
+    const rows = heard.length
+        ? heard.map(([n, ep, dbm]) => `${escapeHtml(n)}: ${escapeHtml(_dbmText(dbm))}, ${escapeHtml(_relativeTime(new Date(ep * 1000).toISOString()))}`).join('<br>')
+        : escapeHtml(t('device.not_heard', 'reception not known yet'));
+    return (send ? `<tr><th>${t('device.send_gateway', 'Sends through')}</th><td>${escapeHtml(send)}</td></tr>` : '') +
+        `<tr><th>${t('device.reception', 'Reception')}</th><td>${rows}</td></tr>`;
+}
+function _formEditing() { return !!document.getElementById('device-form')?.dataset.editMode; }
+function _fillGatewaySelect(sel) {
+    if (sel.options.length !== (_gatewayList || []).length) {
+        sel.innerHTML = (_gatewayList || []).map(g => `<option value="${escapeHtml(g.name)}">${escapeHtml(g.name)}</option>`).join('');
+    }
+}
+// The form's sender gateway select follows a sender ID in a range: that is
+// the gateway the commands take whatever is chosen.
+async function syncGatewayFromSender() {
+    if (_gatewayList === null) await loadGatewayList();
+    const sel = document.getElementById('device-gateway');
+    const derived = gatewayOfSender(document.querySelector('[name="sender_id"]')?.value.trim());
+    if (sel && derived) { _fillGatewaySelect(sel); sel.value = derived; }
+    updateSenderGatewayHint();
+}
+async function updateSenderGatewayHint() {
+    const hint = document.getElementById('sender-gateway-hint');
+    const input = document.querySelector('[name="sender_id"]');
+    const sel = document.getElementById('device-gateway');
+    const move = document.getElementById('sender-move-btn');
+    if (!hint || !input || !sel) return;
+    if (_gatewayList === null) await loadGatewayList();
+    const multi = multiGateway();
+    document.getElementById('device-gateway-row').style.display = multi ? '' : 'none';
+    move.style.display = 'none';
+    hint.textContent = '';
+    if (!multi) return;
+    _fillGatewaySelect(sel);
+    if (!sel.value) sel.value = _gatewayList[0].name;
+    const sid = input.value.trim();
+    const derived = gatewayOfSender(sid);
+    if (!sid) {
+        move.textContent = t('device.gateway_free_sender', 'Free sender ID of {name}').replace('{name}', sel.value);
+        move.style.display = '';
+    } else if (derived && derived !== sel.value) {
+        hint.textContent = t('device.gateway_mismatch', 'The sender ID belongs to {sender}: commands go through {sender}. To use {name}, give the device a sender ID of {name} and teach it in again.')
+            .replaceAll('{sender}', derived).replaceAll('{name}', sel.value);
+        move.textContent = t('device.gateway_new_sender', 'New sender ID of {name}').replace('{name}', sel.value);
+        move.style.display = '';
+    } else if (derived) {
+        hint.textContent = t('device.gateway_ok', 'The sender ID lies in the range of this gateway.');
+    } else {
+        hint.textContent = t('device.gateway_fallback', 'The sender ID lies in no gateway\'s range: commands go through the gateway chosen here.');
+    }
+}
+// New device: a gateway change brings a free sender ID of it. Editing: only
+// the hint, since a new sender needs a new teach-in.
+async function deviceGatewayChanged() {
+    const input = document.querySelector('[name="sender_id"]');
+    const derived = gatewayOfSender(input.value.trim());
+    if (!_formEditing() && (!input.value.trim() || derived)) await assignSenderFromGateway();
+    updateSenderGatewayHint();
+}
+async function assignSenderFromGateway() {
+    const name = document.getElementById('device-gateway').value;
+    const g = (_gatewayList || []).find(g => g.name === name);
+    if (!g) return;
+    if (!g.range_base_id) {
+        showToast(t('device.gateway_no_base', 'The Base ID of {name} is not known yet: connect it once.').replace('{name}', g.name), 'warning');
+        return;
+    }
+    const base = parseInt(g.range_base_id, 16);
+    const off = await freeSenderOffset(base);
+    if (off === null) return;
+    document.querySelector('[name="sender_id"]').value = '0x' + (base + off).toString(16).toUpperCase().padStart(8, '0');
+    updateSenderGatewayHint();
+}
 async function loadDevices() {
     try {
+        await loadGatewayList();
         const response = await fetch(getApiUrl('/api/devices?include=state'));
         _deviceListCache = await response.json();
         renderDevices();
@@ -452,6 +589,7 @@ function toggleSenderIdField(select) {
     const valve = isValveForm();
     if (senderGroup) {
         senderGroup.style.display = (select.value || valve) ? '' : 'none';
+        updateSenderGatewayHint();
         // Clear sender_id when switching back to sensor
         if (!select.value && !valve) {
             const input = senderGroup.querySelector('input[name="sender_id"]');
@@ -749,6 +887,12 @@ async function editDevice(name) {
         // Mark as edit mode
         const form = document.getElementById('device-form');
         form.dataset.editMode = name;
+        // After editMode: the gateway as stored, a sender in a range wins
+        if (_gatewayList === null) await loadGatewayList();
+        const gwSel = document.getElementById('device-gateway');
+        _fillGatewaySelect(gwSel);
+        gwSel.value = device.gateway || (_gatewayList[0] || {}).name || '';
+        syncGatewayFromSender();
         // Snapshot the identity fields as they were loaded, so saveDevice can
         // tell what the user actually changed and warn about it (#35).
         form.dataset.identityBefore = JSON.stringify({
@@ -853,6 +997,7 @@ async function showDeviceDetail(name) {
                                     ${device.description ? `<tr><th>${t('device.description', 'Description')}</th><td>${escapeHtml(device.description)}</td></tr>` : ''}
                                     ${device.room ? `<tr><th>${t('device.room', 'Room')}</th><td>${escapeHtml(device.room)}</td></tr>` : ''}
                                     ${device.sender_id ? `<tr><th>${t('device.sender_id', 'Sender ID')}</th><td><code>${escapeHtml(device.sender_id)}</code></td></tr>` : ''}
+                                    ${gatewayRowsHtml(device)}
                                     ${device.actuator_type ? `<tr><th>${t('device.device_role', 'Device Role')}</th><td><span class="badge bg-warning text-dark">${escapeHtml(device.actuator_type)}</span></td></tr>` : ''}
                                     ${device.manufacturer ? `<tr><th>${t('device.manufacturer', 'Manufacturer')}</th><td>${escapeHtml(device.manufacturer)}</td></tr>` : ''}
                                     ${device.model ? `<tr><th>${t('device.model', 'Model')}</th><td>${escapeHtml(device.model)}</td></tr>` : ''}
@@ -940,7 +1085,7 @@ async function showDeviceDetail(name) {
                         ${telegrams.length === 0
                             ? `<p class="text-muted">${t('device.no_telegrams', 'No telegrams received from this device yet')}</p>`
                             : `<div class="table-responsive"><table class="table table-sm">
-                                <thead><tr><th>${t('telegram.time', 'Time')}</th><th>${t('telegram.rorg', 'RORG')}</th><th>${t('telegram.data', 'Data')}</th><th>${t('telegram.dbm', 'dBm')}</th><th>${t('telegram.teach_in', 'Teach-In')}</th></tr></thead>
+                                <thead><tr><th>${t('telegram.time', 'Time')}</th><th>${t('telegram.rorg', 'RORG')}</th><th>${t('telegram.data', 'Data')}</th><th>${t('telegram.dbm', 'dBm')}</th>${multiGateway() ? `<th>${t('teach_in.gateway', 'Gateway')}</th>` : ''}<th>${t('telegram.teach_in', 'Teach-In')}</th></tr></thead>
                                 <tbody>
                                     ${telegrams.map(tg => `
                                         <tr>
@@ -948,6 +1093,7 @@ async function showDeviceDetail(name) {
                                             <td><span class="badge bg-secondary">${tg.rorg}</span></td>
                                             <td><code>${tg.data || '-'}</code></td>
                                             <td>${tg.dbm ? tg.dbm + ' dBm' : '<span class="text-muted">N/A</span>'}</td>
+                                            ${multiGateway() ? `<td>${escapeHtml(tg.gateway || '')}</td>` : ''}
                                             <td>${tg.is_teach_in ? '<span class="badge bg-warning">Yes</span>' : '-'}</td>
                                         </tr>
                                     `).join('')}

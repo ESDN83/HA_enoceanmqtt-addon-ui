@@ -40,12 +40,13 @@ The real test path is a running Home Assistant, not local mocks. See `docs/testi
 
 ## Key decisions (see docs/adr)
 
-- `serial_port` is a required `device(subsystem=tty)` selector, not free text. ADR-0001.
+- `serial_port` is an optional `device(subsystem=tty)` selector, not free text. ADR-0001, ADR-0057.
 - Theme detection reads HA's `--primary-background-color` variable, never the parent body background. ADR-0002.
 - Outbound command routing is EEP-first. ADR-0003.
 - Beta channel model and forward-only versioning. ADR-0004.
 - Two-channel modules share one address and sender; the channel is carried in the command IO field, the discovery `unique_id`, and the entity name. ADR-0005.
 - The frontend is intentionally buildless (no bundler); split it into files without introducing a build step. ADR-0006 and `docs/FRONTEND_REFACTOR_PLAN.md`.
+- Several gateways: `serial_port`/`tcp_port` stay gateway 1 and never leave the schema (removing them drops existing values); sending is routed by the sender's Base ID range. ADR-0057.
 
 ## Conventions
 

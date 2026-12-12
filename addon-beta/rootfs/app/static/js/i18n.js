@@ -13,7 +13,7 @@ async function initI18n() {
     try {
         // Version-stamped for the same reason as the scripts: without it a
         // browser keeps last version's translations and new keys never show.
-        const resp = await fetch(getApiUrl(`/static/i18n/${currentLang}.json?v=${window.APP_ASSET_V || ''}`));
+        const resp = await fetch(getApiUrl(`/static/i18n/${currentLang}.json?v=${window.APP_ASSET_Q || ''}`));
         if (resp.ok) {
             i18nStrings = await resp.json();
         }

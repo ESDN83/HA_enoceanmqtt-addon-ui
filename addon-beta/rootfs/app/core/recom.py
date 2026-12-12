@@ -144,9 +144,9 @@ class Recom:
         self.serial_handler = serial_handler
         self.receiver = SysExReceiver()
         self._waiters: List[Tuple[int, int, asyncio.Future]] = []
-        # "esp3" (REMOTE_MAN_COMMAND), "sysex" (app-built telegrams) or None
-        # until the transceiver has answered the first command.
-        self.mode: Optional[str] = None
+        # Per gateway name: "esp3" (REMOTE_MAN_COMMAND), "sysex" (app-built
+        # telegrams), absent until that transceiver answered a command.
+        self.modes: Dict[str, str] = {}
 
     def handle_rx(self, telegram) -> bool:
         """Called for every SYS_EX telegram; True when it was handled."""
@@ -169,18 +169,21 @@ class Recom:
     async def _send(self, sender: int, destination: int, function: int, payload: bytes = b""):
         secret = function in (FN_UNLOCK, FN_LOCK)
         label = f"ReCom fn 0x{function:03X}"
-        if self.mode != "sysex":
-            rc = await self.serial_handler.send_remote_man(
+        # The gateway of the sender being written: it reaches the device (ADR-0057)
+        gw = self.serial_handler.gateway_for(sender)
+        mode = self.modes.get(gw.name)
+        if mode != "sysex":
+            rc = await gw.send_remote_man(
                 function, MANUFACTURER_MULTI, payload, destination, label, secret=secret)
             if rc == 0:
-                self.mode = "esp3"
+                self.modes[gw.name] = "esp3"
                 return
-            if self.mode == "esp3":
+            if mode == "esp3":
                 raise RecomError(f"transceiver did not take function 0x{function:03X}")
             reason = "no answer" if rc < 0 else f"return code 0x{rc:02X}"
             logger.info(f"Transceiver does not take remote management commands ({reason}), "
                         "sending SYS_EX telegrams instead")
-            self.mode = "sysex"
+            self.modes[gw.name] = "sysex"
         seq = random.randint(1, 3)  # SEQ 0 is not allowed
         for part in sysex_telegrams(function, payload, seq):
             if not await self.serial_handler.send_radio_addressed(
@@ -215,7 +218,7 @@ class Recom:
                 await asyncio.sleep(0.2)
             steps.append("unlocked")
             logger.info(f"ReCom 0x{destination:08X}: commands sent as "
-                        f"{'ESP3 remote management' if self.mode == 'esp3' else 'SYS_EX telegrams'}")
+                        f"{'ESP3 remote management' if self.modes.get(self.serial_handler.gateway_for(sender).name) == 'esp3' else 'SYS_EX telegrams'}")
             pong = await self._ask(sender, destination, FN_PING, b"", FN_PING_RESPONSE)
             steps.append("ping answered")
             # The device only accepts a link table entry with an EEP it

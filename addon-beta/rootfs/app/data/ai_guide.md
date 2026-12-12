@@ -30,7 +30,8 @@ the add-on list (`..._enocean-mqtt-ui`, beta `..._enocean-mqtt-ui-beta`):
   device
 - `GET /openapi.json` every endpoint with its fields
 - `GET /health` MQTT and transceiver connected, device and profile count
-- `GET /api/gateway/info` base ID of the transceiver
+- `GET /api/gateway/info` base ID of the transceiver; `gateways` lists every
+  gateway (name, port, connected, base ID) when several are configured
 - `GET /api/devices` configured devices (`?include=state` adds
   `_last_seen`, `_state`, `_available`), `GET /api/devices/{name}` one
 - `GET /api/gateway/unknown-devices` senders heard but not configured
@@ -101,7 +102,29 @@ configs are cleared, unless a remaining device publishes the same unique ID.
   `POST /api/gateway/teach-in-actuator` with `destination`, `sender_offset`,
   `actuator_type` (`switch`/`cover` send a rocker, `light` sends A5-38-08,
   `cover_gfvs` the Eltako position path). The actuator must be in learn mode
-  first; the user does that at the device.
+  first; the user does that at the device. With several gateways add
+  `gateway` (its name, empty = the first): the sender comes from that
+  gateway's Base ID range and the actuator then belongs to it.
+- **Several gateways** (option `gateways`, ADR-0057): every gateway
+  receives. Commands go through the gateway whose Base ID range holds the
+  device's sender ID; only a sender in no range uses the device field
+  `gateway` (gateway name, empty = first). To move an actuator: new sender
+  ID from the other gateway's range, then teach it in again. The same
+  telegram heard twice within 300 ms is processed once.
+  `GET /api/devices?include=state` and `GET /api/devices/<name>` carry
+  `_heard: {gateway: [epoch, dBm]}` (last telegram per gateway, kept in
+  `/data/gateway_heard.json`); recent telegrams carry `gateway`. The teach-in
+  websocket takes `?gateway=<name>` (the answer goes through it; without it,
+  through the gateway that heard the device) and its messages carry
+  `gateway` (which one heard it). `recom-add` takes `gateway`; recom-pair,
+  secure teach-in and test-actuator use the device's gateway. With
+  `gateway_diagnostics` each further gateway is its own HA device
+  (`enocean_gateway_connected_<name>`, `..._base_id_<name>`,
+  `..._last_telegram_<name>`). Base IDs are remembered in
+  `/data/gateway_base_ids.json`, so an offline gateway keeps its devices.
+  A gateway shown connected without a Base ID is a wrong address. Never
+  tell users to remove `serial_port` or `tcp_port`: they remain the first
+  gateway.
 - **Eltako 61 series (FSR61, FUD61, FSB61, OPUS 561.164)**: upper dial to
   LRN, never CLR (on CLR the actuator deletes every sensor it hears). In LRN
   it learns the next telegram it hears, from any sender: tell the user to
@@ -317,8 +340,8 @@ configs are cleared, unless a remaining device publishes the same unique ID.
   apply step; the pairing still counts. ADR-0052.
 - Confirmed on real OPUS 563.010 and 563.076 (USB310, Base ID as sender).
 - Add Device, *QR Code* does it in one step: `POST /api/gateway/recom-add`
-  with `{"name": "...", "qr": "<label text>", "actuator_type": "", "room": ""}`.
-  Address from the label, sender = Base ID, profile from the ping answer,
+  with `{"name": "...", "qr": "<label text>", "actuator_type": "", "room": "", "gateway": ""}`.
+  Address from the label, sender = Base ID of `gateway` (empty: the first), profile from the ping answer,
   role from the profile when empty (dimming D2-01 light, other D2-01
   switch, D2-05 cover). Nothing is created when pairing fails; an address
   that is already configured is refused (use the device page). ADR-0053.
@@ -362,8 +385,8 @@ on/off) must be renamed by hand and their automations checked.
   interval): the gateway's idle timeout. The app sends CO_RD_VERSION after
   60 s without transmitting; if drops continue, the user raises the
   gateway's timeout (Symcon LAN gateway "Inactivity Timer", default 300 s).
-- Senders in the transceiver's base ID range (base ID + 0..127) are the
-  app's own telegrams repeated back; they are logged at debug only and
+- Senders in the base ID range (base ID + 0..127) of any configured
+  gateway are the app's own telegrams repeated back or overheard; they are logged at debug only and
   never listed as unknown devices.
 - Always quote what you found to the user before suggesting a change.
 

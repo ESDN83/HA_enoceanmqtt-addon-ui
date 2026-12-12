@@ -425,3 +425,8 @@ textarea.form-control::placeholder {
     color: var(--bs-secondary-color);
     background-color: var(--bs-tertiary-bg);
 }
+
+/* Scrolled-to panels stop below the fixed navbar, not under it */
+.wizard-step, #actuator-teach-in-panel, #recom-add-panel {
+    scroll-margin-top: 70px;
+}

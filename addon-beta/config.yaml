@@ -1,6 +1,6 @@
 ---
 name: "EnOcean MQTT UI (Beta)"
-version: "1.8.8"
+version: "1.8.9-beta1"
 slug: "enocean-mqtt-ui-beta"
 description: "BETA channel of EnOcean MQTT UI: EnOcean to MQTT bridge with web UI and HA discovery. Run either this or the stable app on a transceiver, not both. AI assistants: GET /api/ai/guide through the app's Ingress API for setup steps and device pitfalls."
 url: "https://github.com/ESDN83/HA_enoceanmqtt-addon-ui"
@@ -25,6 +25,7 @@ map:
 
 options:
   tcp_port: ""
+  gateways: []
   log_level: "info"
   cache_device_states: true
   gateway_diagnostics: false
@@ -38,13 +39,18 @@ options:
     client_id: "enocean_gateway"
 
 schema:
-  # Native tty device selector. HA shows a list of the connected serial
-  # devices in the Config tab (needs uart+udev), so users can pick their
-  # EnOcean gateway. A device MUST be selected: HA rejects an empty device
-  # value ("Device '' does not exist") and offers no portable default. TCP-only
-  # users pick any device; run.sh gives TCP priority so it is then ignored.
-  serial_port: "device(subsystem=tty)"
+  # Native tty device selector, a list of the connected serial devices in
+  # the Config tab (needs uart+udev). Optional since ADR-0057, so TCP-only
+  # users no longer pick a dummy device. NEVER remove serial_port or
+  # tcp_port from the schema: the Supervisor then drops their values from
+  # the options the app receives and every install loses its transceiver.
+  serial_port: "device(subsystem=tty)?"
   tcp_port: "str?"
+  # More transceivers (ADR-0057). Gateway 1 stays serial_port/tcp_port.
+  gateways:
+    - name: "str"
+      serial_port: "device(subsystem=tty)?"
+      tcp_port: "str?"
   log_level: "list(debug|info|warning|error)"
   cache_device_states: "bool"
   gateway_diagnostics: "bool"

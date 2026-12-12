@@ -163,12 +163,9 @@ channel's switch in Home Assistant, so give the new channel its own.
 
 Select your EnOcean USB transceiver from the list of detected serial devices
 (e.g. `/dev/ttyUSB0` for a USB300, `/dev/ttyAMA0` for a Raspberry Pi GPIO). A
-device must be selected here, Home Assistant can't save this field empty. A
 plugged-in USB gateway usually appears with a recognizable name (e.g. something
-containing "USB 300").
-
-**Using TCP instead?** A TCP connection takes priority over the serial port, so
-just pick any device from the list; it will be ignored while a TCP port is set.
+containing "USB 300"). Not needed if you connect via TCP, which takes priority;
+a device picked here earlier is then ignored.
 
 ### TCP Port (Remote Connection)
 
@@ -179,6 +176,42 @@ USB-Passthrough, Silex DS-700, or any ser2net-based setup).
 Format: `tcp:HOST:PORT` (e.g., `tcp:192.168.1.118:8638`)
 
 When both serial and TCP are configured, **TCP takes priority**.
+
+### Additional Gateways
+
+More transceivers in one app, for example one per floor instead of
+repeaters. Each entry has a name and either a serial port or a TCP address
+(`tcp:HOST:PORT`, takes priority). The serial port and TCP port above stay
+the first gateway; with both empty, the first entry is.
+
+- **Receiving:** every gateway listens, nothing to set. A telegram heard by
+  several gateways is processed once. For every device the app keeps when
+  and how strongly (dBm) each gateway last heard it: device list (cards and
+  table), device details, and the gateway column of its recent telegrams.
+- **Sending:** an actuator only listens to the sender ID it was taught, and
+  each transceiver sends from its own Base ID range. So the app sends through
+  the gateway whose range holds the device's sender ID. Only a sender in no
+  range (a chip ID, say) goes through the gateway chosen in the device's
+  *Sends through* field (default: the first gateway).
+- **Add Device:** the *Gateway* choice on top applies to every way.
+  *Automatic* answers a device through it (and says which gateway heard
+  the device), *Actuator Teach-In* and *QR Code* pair through it, *Manual
+  Entry* (shown below step 1) offers a free sender ID of it.
+- **Moving an actuator:** pick the other gateway under *Sends through*,
+  click *New sender ID of ...*, save, and teach the actuator in again.
+- **Device page:** *Pair with QR code*, *Secure teach-in* and *Test* go
+  through the device's gateway.
+- Each gateway's Base ID is remembered, so a gateway that is offline when
+  the app starts keeps its devices: their commands wait for it. A gateway
+  that connects but gives no Base ID is shown in yellow on the dashboard
+  (*no transceiver answer*): the address is wrong.
+- **Home Assistant:** with *Gateway diagnostics* on, each further gateway
+  is a device of its own (*EnOcean Gateway name*: connected, Base ID, last
+  telegram). Removing a gateway from the options removes it.
+- *Restart services* and *Test connection* cover every gateway.
+- **Backups:** gateways are hardware and stay in the app options. A
+  device's *Sends through* is saved with it; routing by sender ID works
+  after a restore even when the gateways were renamed or reordered.
 
 - After 60 s without sending, the app asks the transceiver for its version.
   This keeps gateways connected that close idle connections, and shows the

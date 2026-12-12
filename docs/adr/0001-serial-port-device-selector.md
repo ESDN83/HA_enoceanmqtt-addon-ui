@@ -1,6 +1,6 @@
 # 0001. serial_port is a required device() selector
 
-Status: accepted (v1.6.2), reached after a painful back and forth (v1.6.0, v1.6.1).
+Status: accepted (v1.6.2), reached after a painful back and forth (v1.6.0, v1.6.1). Amended by ADR-0057: optional (`device(subsystem=tty)?`) since 1.8.9-beta1, still a device selector, never removed from the schema.
 
 ## Context
 

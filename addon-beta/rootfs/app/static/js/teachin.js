@@ -13,6 +13,7 @@ let _lastActuatorTeachIn = null;
 function showActuatorTeachIn() {
     // Cancel any running automatic teach-in first
     cancelTeachIn();
+    hideManualEntry();
     hideRecomAdd();
     document.getElementById('actuator-teach-in-panel').style.display = 'block';
     syncTeachGuide();
@@ -22,11 +23,35 @@ function hideActuatorTeachIn() {
     document.getElementById('actuator-teach-in-panel').style.display = 'none';
     syncTeachGuide();
 }
+// The gateway chosen at the top of Add Device; "" = gateway 1 (ADR-0057).
+function teachGateway() {
+    const sel = document.getElementById('add-gateway');
+    return sel ? sel.value : '';
+}
+async function loadTeachGateways() {
+    const gws = await loadGatewayList();
+    const sel = document.getElementById('add-gateway');
+    const keep = sel.value;
+    sel.innerHTML = gws.map(g => `<option value="${escapeHtml(g.name)}">${escapeHtml(g.name)}</option>`).join('');
+    if (gws.some(g => g.name === keep)) sel.value = keep;
+    document.getElementById('add-gateway-row').style.display = gws.length > 1 ? '' : 'none';
+}
+function addGatewayChanged() {
+    // A running automatic teach-in answers through the gateway chosen at its start
+    if (teachInSocket) startTeachIn();
+    // An open manual entry follows, with a free sender ID of the new gateway
+    if (document.getElementById('step-1').classList.contains('active') &&
+        document.getElementById('step-2').classList.contains('active')) {
+        presetDeviceGateway();
+        if (document.querySelector('[name="sender_id"]').value.trim()) deviceGatewayChanged();
+    }
+    if (document.getElementById('actuator-teach-in-panel').style.display !== 'none') readBaseId();
+}
 async function readBaseId() {
     const input = document.getElementById('gateway-base-id');
     input.value = 'Reading...';
     try {
-        const resp = await fetch(getApiUrl('/api/gateway/read-base-id'), { method: 'POST' });
+        const resp = await fetch(getApiUrl('/api/gateway/read-base-id?gateway=' + encodeURIComponent(teachGateway())), { method: 'POST' });
         const data = await resp.json();
         if (resp.ok && data.base_id) {
             input.value = data.base_id;
@@ -48,12 +73,16 @@ async function suggestNextSenderOffset() {
     const offsetField = document.getElementById('sender-offset');
     const baseIdRaw = document.getElementById('gateway-base-id')?.value || '';
     if (!offsetField || !baseIdRaw.startsWith('0x')) return;
-
-    const base = parseInt(baseIdRaw, 16);
+    const off = await freeSenderOffset(parseInt(baseIdRaw, 16));
+    if (off !== null) offsetField.value = off;  // else keep the field
+}
+// Lowest offset 1..127 above `base` no configured device sends from; null
+// when the device list cannot be read or the range is full.
+async function freeSenderOffset(base) {
     const used = new Set();
     try {
         const resp = await fetch(getApiUrl('/api/devices'));
-        if (!resp.ok) return;
+        if (!resp.ok) return null;
         const devices = await resp.json();
         (Array.isArray(devices) ? devices : Object.values(devices || {})).forEach(dev => {
             const sid = dev && dev.sender_id;
@@ -65,15 +94,12 @@ async function suggestNextSenderOffset() {
             }
         });
     } catch (e) {
-        return;  // best effort, keep whatever is in the field
+        return null;
     }
-
     for (let off = 1; off <= 127; off++) {
-        if (!used.has(off)) {
-            offsetField.value = off;
-            return;
-        }
+        if (!used.has(off)) return off;
     }
+    return null;
 }
 // The GFVS teach-in is the only one with a repeat count, and the only one
 // that locks the actuator's learn mode, so both the input and the warning
@@ -119,7 +145,7 @@ async function sendActuatorTeachIn() {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-                destination: address, sender_offset: offset,
+                destination: address, sender_offset: offset, gateway: teachGateway(),
                 actuator_type: actuatorType, repeats: teachInRounds()
             })
         });
@@ -194,7 +220,7 @@ async function sendRepeatTeachIn() {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-                destination: address, sender_offset: offset,
+                destination: address, sender_offset: offset, gateway: teachGateway(),
                 actuator_type: actuatorType,
                 duration_seconds: 30, interval_seconds: 5
             })
@@ -253,6 +279,7 @@ function startTeachIn() {
     // longer be cleared). The orphan keeps firing every second once
     // `remaining` goes negative, spamming the timeout toast unstoppably.
     cancelTeachIn();
+    hideManualEntry();
 
     // Start from a clean form. Previously the role dropdown kept
     // whatever was picked in an earlier session, so devices were
@@ -287,7 +314,7 @@ function startTeachIn() {
     teachInTimer = timer;
 
     // Connect to WebSocket
-    teachInSocket = new WebSocket(getWsUrl('/api/gateway/teach-in'));
+    teachInSocket = new WebSocket(getWsUrl('/api/gateway/teach-in?gateway=' + encodeURIComponent(teachGateway())));
 
     teachInSocket.onmessage = function(event) {
         const data = JSON.parse(event.data);
@@ -302,7 +329,12 @@ function startTeachIn() {
         // whole module; the individual outputs are addressed by the
         // channel (IO) field in the commands. Tell the user that.
         const channels = parseInt(data.data.channels || 1, 10) || 1;
-        finalizeTeachIn(channels);
+        finalizeTeachIn(channels, data.data.gateway);
+        const heard = data.data.gateway, chosen = teachGateway();
+        if (heard && chosen && heard !== chosen && data.data.response_sender) {
+            showToast(t('teach_in.heard_elsewhere', 'Heard by {heard}, answered through {name}. If the device does not confirm, choose {heard} and teach it in again.')
+                .replaceAll('{heard}', heard).replace('{name}', chosen), 'warning');
+        }
     };
 
     teachInSocket.onerror = function() {
@@ -410,13 +442,16 @@ function applyTeachInData(d) {
         if (senderField) {
             senderField.value = d.response_sender;
             markDetected(senderField, true);
+            syncGatewayFromSender();
         }
     }
 }
-function finalizeTeachIn(channels) {
+function finalizeTeachIn(channels, gateway) {
     cancelTeachIn();
     wizardNext();
-    showToast(t('teach_in.detected', 'Device detected!'), 'success');
+    // With several gateways: which one heard it (ADR-0057)
+    showToast(t('teach_in.detected', 'Device detected!') +
+        (gateway ? ' ' + t('teach_in.heard_by', 'Heard by {name}.').replace('{name}', gateway) : ''), 'success');
 
     // Multi-channel module: one teach-in covers the whole module, so
     // point out that each output needs its own device entry.
@@ -446,6 +481,7 @@ function resetTeachInPage() {
     hideRecomAdd();
     document.getElementById('actuator-teach-in-panel').style.display = 'none';
     initTeachHelp();
+    loadTeachGateways();
     // Reset wizard to step 1
     document.querySelectorAll('.wizard-step').forEach((step, i) => {
         step.classList.toggle('active', i === 0);
@@ -469,9 +505,34 @@ function onEepFieldInput() {
 function showManualEntry() {
     // Start from a clean slate. Without this, a canceled edit left the
     // previous device's locked name and sender ID in the form (#29/#30).
+    cancelTeachIn();
+    hideActuatorTeachIn();
+    hideRecomAdd();
     resetDeviceForm();
-    wizardNext();
+    presetDeviceGateway();
+    // Below step 1, not instead of it: the gateway choice and the other
+    // ways stay in view (ADR-0057)
+    const form = document.getElementById('step-2');
+    form.classList.add('active');
+    syncTeachGuide();
+    form.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
+// Close a manual entry opened below step 1.
+function hideManualEntry() {
+    if (document.getElementById('step-1').classList.contains('active')) {
+        document.getElementById('step-2').classList.remove('active');
+        syncTeachGuide();
+    }
+}
+// A new device's sender gateway starts as the one chosen on top.
+function presetDeviceGateway() {
+    const sel = document.getElementById('device-gateway');
+    if (!sel) return;
+    _fillGatewaySelect(sel);
+    if (teachGateway()) sel.value = teachGateway();
+    updateSenderGatewayHint();
+}
+// The last active step counts: manual entry shows step 2 below step 1.
 function wizardNext() {
     const steps = document.querySelectorAll('.wizard-step');
     let currentIndex = -1;
@@ -479,7 +540,7 @@ function wizardNext() {
         if (step.classList.contains('active')) currentIndex = index;
     });
     if (currentIndex < steps.length - 1) {
-        steps[currentIndex].classList.remove('active');
+        steps.forEach(step => step.classList.remove('active'));
         steps[currentIndex + 1].classList.add('active');
     }
 }
@@ -490,9 +551,10 @@ function wizardBack() {
         if (step.classList.contains('active')) currentIndex = index;
     });
     if (currentIndex > 0) {
-        steps[currentIndex].classList.remove('active');
+        steps.forEach(step => step.classList.remove('active'));
         steps[currentIndex - 1].classList.add('active');
     }
+    syncTeachGuide();
 }
 function resetWizard() {
     document.querySelectorAll('.wizard-step').forEach((step, index) => {
@@ -505,16 +567,19 @@ function resetWizard() {
 // security code goes to the app once and is cleared from the field at once.
 function showRecomAdd() {
     cancelTeachIn();
+    hideManualEntry();
     document.getElementById('actuator-teach-in-panel').style.display = 'none';
     document.getElementById('recom-add-result').textContent = '';
     document.getElementById('recom-add-panel').style.display = 'block';
     document.getElementById('recom-add-name').focus();
+    syncTeachGuide();
 }
 function hideRecomAdd() {
     const panel = document.getElementById('recom-add-panel');
     if (panel) panel.style.display = 'none';
     const qr = document.getElementById('recom-add-qr');
     if (qr) qr.value = '';
+    syncTeachGuide();
 }
 async function recomAdd() {
     const field = document.getElementById('recom-add-qr');
@@ -536,6 +601,7 @@ async function recomAdd() {
                 name, qr,
                 actuator_type: document.getElementById('recom-add-role').value,
                 room: document.getElementById('recom-add-room').value.trim(),
+                gateway: teachGateway(),
             })
         });
         const data = await resp.json().catch(() => ({}));

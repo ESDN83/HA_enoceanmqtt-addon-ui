@@ -178,7 +178,10 @@ async def get_status(request: Request) -> Dict[str, Any]:
         },
         "enocean": {
             "connected": serial_handler.is_connected if serial_handler else False,
-            "port": os.getenv("ENOCEAN_PORT", "not configured")
+            "port": serial_handler.port if serial_handler else os.getenv("ENOCEAN_PORT", "not configured"),
+            # Every gateway (ADR-0057), gateway 1 first
+            "gateways": [{"name": g.name, "port": g.port, "connected": g.is_connected,
+                          "base_id": g.base_id} for g in serial_handler.gateways] if serial_handler else [],
         },
         "devices": {
             "count": device_manager.device_count if device_manager else 0
@@ -751,8 +754,9 @@ async def restart_services(request: Request) -> Dict[str, str]:
         # loop is between reconnect attempts, and skipping the teardown there
         # left that loop running next to the one connect() starts: two readers
         # split the byte stream and reception dies silently (#41).
-        if serial_handler:
-            await serial_handler.disconnect()
+        gateways = serial_handler.gateways if serial_handler else []
+        for g in gateways:
+            await g.disconnect()
 
         if mqtt_handler and mqtt_handler.is_connected:
             await mqtt_handler.disconnect()
@@ -761,8 +765,15 @@ async def restart_services(request: Request) -> Dict[str, str]:
         if mqtt_handler:
             await mqtt_handler.connect()
 
-        if serial_handler:
-            await serial_handler.connect()
+        # Every gateway gets its try; one that stays down fails the restart
+        failed = []
+        for g in gateways:
+            try:
+                await g.connect()
+            except Exception as e:
+                failed.append(f"{g.name}: {e}")
+        if failed:
+            raise RuntimeError("; ".join(failed))
 
         return {"status": "restarted"}
 

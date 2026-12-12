@@ -2,7 +2,20 @@
 configuration:
   serial_port:
     name: "\u4E32\u884C\u7AEF\u53E3"
-    description: "EnOcean USB\u6536\u53D1\u5668\u7684\u4E32\u884C\u7AEF\u53E3\uFF08\u4F8B\u5982 /dev/ttyUSB0\uFF09\u3002"
+    description: "\u60a8\u7684 EnOcean USB \u6536\u53d1\u5668\u3002\u5982\u679c\u901a\u8fc7 TCP\uff08\u4e0b\u65b9\uff09\u8fde\u63a5\u5219\u65e0\u9700\u8bbe\u7f6e\uff0cTCP \u4f18\u5148\u3002"
+  gateways:
+    name: "\u9644\u52a0\u7f51\u5173"
+    description: "\u66f4\u591a\u6536\u53d1\u5668\uff0c\u4f8b\u5982\u6bcf\u5c42\u4e00\u4e2a\u4ee5\u4ee3\u66ff\u4e2d\u7ee7\u5668\u3002\u6bcf\u4e2a\u6761\u76ee\u5305\u542b\u540d\u79f0\u4ee5\u53ca\u4e32\u53e3\u6216 TCP \u5730\u5740\u3002\u6267\u884c\u5668\u59cb\u7ec8\u901a\u8fc7\u5176\u914d\u5bf9\u65f6\u4f7f\u7528\u7684\u7f51\u5173\u8fdb\u884c\u63a7\u5236\u3002"
+    fields:
+      name:
+        name: "\u540d\u79f0"
+        description: "\u5728\u5e94\u7528\u4e2d\u663e\u793a\uff0c\u4f8b\u5982 \u4e8c\u697c\u3002"
+      serial_port:
+        name: "\u4e32\u53e3"
+        description: "USB \u6536\u53d1\u5668\u3002\u4f7f\u7528 TCP \u65f6\u7559\u7a7a\u3002"
+      tcp_port:
+        name: "TCP \u7aef\u53e3"
+        description: "\u7f51\u7edc\u7f51\u5173\u7684 tcp:\u4e3b\u673a:\u7aef\u53e3\u3002\u4f18\u5148\u4e8e\u4e32\u53e3\u3002"
   log_level:
     name: "\u65E5\u5FD7\u7EA7\u522B"
     description: "\u5E94\u7528\u7A0B\u5E8F\u65E5\u5FD7\u8BE6\u7EC6\u7A0B\u5EA6\u3002"
@@ -16,12 +29,22 @@ configuration:
   mqtt:
     name: "MQTT \u8BBE\u7F6E"
     description: "\u7528\u4E8E Home Assistant \u96C6\u6210\u7684 MQTT \u4EE3\u7406\u914D\u7F6E\u3002"
-  mqtt.discovery_prefix:
-    name: "\u53D1\u73B0\u524D\u7F00"
-    description: "\u7528\u4E8E Home Assistant \u81EA\u52A8\u53D1\u73B0\u7684 MQTT \u4E3B\u9898\u524D\u7F00\uFF08\u901A\u5E38\u4E3A 'homeassistant'\uFF09\u3002"
-  mqtt.prefix:
-    name: "\u4E3B\u9898\u524D\u7F00"
-    description: "EnOcean \u8BBE\u5907\u7684 MQTT \u4E3B\u9898\u524D\u7F00\uFF08\u4F8B\u5982 'enocean' \u4F1A\u521B\u5EFA enocean/device/state \u4E3B\u9898\uFF09\u3002"
-  mqtt.client_id:
-    name: "\u5BA2\u6237\u7AEF ID"
-    description: "\u6B64\u63D2\u4EF6\u7684\u552F\u4E00 MQTT \u5BA2\u6237\u7AEF\u6807\u8BC6\u7B26\u3002"
+    fields:
+      host:
+        name: "\u4ee3\u7406\u4e3b\u673a"
+        description: "\u7559\u7a7a\u4ee5\u4f7f\u7528 Home Assistant \u7684 MQTT \u4ee3\u7406\u3002"
+      port:
+        name: "\u7aef\u53e3"
+      username:
+        name: "\u7528\u6237\u540d"
+      password:
+        name: "\u5bc6\u7801"
+      discovery_prefix:
+        name: "\u53D1\u73B0\u524D\u7F00"
+        description: "\u7528\u4E8E Home Assistant \u81EA\u52A8\u53D1\u73B0\u7684 MQTT \u4E3B\u9898\u524D\u7F00\uFF08\u901A\u5E38\u4E3A 'homeassistant'\uFF09\u3002"
+      prefix:
+        name: "\u4E3B\u9898\u524D\u7F00"
+        description: "EnOcean \u8BBE\u5907\u7684 MQTT \u4E3B\u9898\u524D\u7F00\uFF08\u4F8B\u5982 'enocean' \u4F1A\u521B\u5EFA enocean/device/state \u4E3B\u9898\uFF09\u3002"
+      client_id:
+        name: "\u5BA2\u6237\u7AEF ID"
+        description: "\u6B64\u63D2\u4EF6\u7684\u552F\u4E00 MQTT \u5BA2\u6237\u7AEF\u6807\u8BC6\u7B26\u3002"

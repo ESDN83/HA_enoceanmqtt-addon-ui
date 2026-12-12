@@ -1,5 +1,43 @@
 # Changelog
 
+## [1.8.9-beta1] - 2026-12-13 (beta channel)
+
+### Added
+
+- **Several gateways** (#83, ADR-0057): more transceivers under *Additional
+  gateways* in the app options, for example one per floor instead of
+  repeaters. Thanks to PioTek (Marco Pniok) for the request.
+  - Every gateway receives; a telegram heard twice is processed once. Each
+    device shows when and how strongly every gateway last heard it (list,
+    table, details, recent telegrams).
+  - Commands go through the gateway whose Base ID range holds the device's
+    sender ID. Only a sender in no range uses the device's new *Sends
+    through* field (default: the first gateway).
+  - Add Device has one gateway choice for automatic teach-in, actuator
+    teach-in, QR code and manual entry. Manual entry opens below step 1.
+  - Add Device: the beginner guide and the help texts are folded and sit
+    below the method choice and the input fields.
+  - Each gateway's Base ID is remembered, so a gateway offline at start keeps
+    its devices. A gateway without a transceiver answer shows yellow.
+  - Home Assistant (gateway diagnostics): each further gateway is a device of
+    its own with connected, Base ID and last telegram.
+
+### Changed
+
+- **Serial port is optional.** TCP users no longer pick a dummy device.
+  Existing settings are kept; serial port and TCP port stay the first
+  gateway.
+- **fastapi 0.165.2** (was 0.165.0): bug fixes only. Dependabot PR #84.
+
+### Fixed
+
+- **Browser kept old scripts after an update of the same version** (a beta
+  rebuilt under one version number). Script and style links now carry a hash
+  of the files besides the version. A scrolled-to form no longer hides its
+  heading under the top bar.
+- **MQTT options showed raw field names** (`discovery_prefix`, `client_id`)
+  in Home Assistant; they are labelled and described now. Values unchanged.
+
 ## [1.8.8] - 2026-12-13
 
 Promoted to stable: 1.8.8-beta1 to beta4, see below. The next beta starts

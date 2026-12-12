@@ -2,10 +2,23 @@
 configuration:
   serial_port:
     name: Serieller Port
-    description: Wähle dein EnOcean-USB-Gateway aus der Liste. Hier muss ein Gerät ausgewählt werden. Wenn du stattdessen per TCP (unten) verbindest, hat das Vorrang und diese Auswahl wird ignoriert, dann einfach ein beliebiges Gerät wählen.
+    description: "Dein EnOcean-USB-Transceiver. Nicht n\u00f6tig, wenn du per TCP (unten) verbindest, das hat Vorrang."
   tcp_port:
     name: TCP-Port
     description: "Entfernte EnOcean-Verbindung über TCP (Format: tcp:host:port, z.B. tcp:192.168.1.118:8638). Hat Vorrang vor seriellem Port."
+  gateways:
+    name: "Weitere Gateways"
+    description: "Weitere Transceiver, z. B. einer pro Etage statt Repeatern. Jeder Eintrag hat einen Namen und entweder einen seriellen Port oder eine TCP-Adresse. Aktoren werden immer \u00fcber das Gateway angesteuert, mit dem sie angelernt wurden."
+    fields:
+      name:
+        name: "Name"
+        description: "Wird in der App angezeigt, z. B. Obergeschoss."
+      serial_port:
+        name: "Serieller Port"
+        description: "USB-Transceiver. F\u00fcr TCP leer lassen."
+      tcp_port:
+        name: "TCP-Port"
+        description: "tcp:host:port eines Netzwerk-Gateways. Hat Vorrang vor dem seriellen Port."
   log_level:
     name: Log-Level
     description: Ausführlichkeit der Log-Ausgaben.
@@ -19,12 +32,22 @@ configuration:
   mqtt:
     name: MQTT-Einstellungen
     description: MQTT-Broker-Konfiguration für die Home Assistant Integration.
-  mqtt.discovery_prefix:
-    name: Discovery-Präfix
-    description: MQTT-Topic-Präfix für die automatische Erkennung durch Home Assistant (normalerweise 'homeassistant').
-  mqtt.prefix:
-    name: Topic-Präfix
-    description: MQTT-Topic-Präfix für EnOcean-Geräte (z.B. 'enocean' erzeugt Topics wie enocean/gerät/state).
-  mqtt.client_id:
-    name: Client-ID
-    description: Eindeutige MQTT-Client-Kennung für diese App.
+    fields:
+      host:
+        name: "Broker-Host"
+        description: "Leer lassen, um den MQTT-Broker von Home Assistant zu nutzen."
+      port:
+        name: "Port"
+      username:
+        name: "Benutzername"
+      password:
+        name: "Passwort"
+      discovery_prefix:
+        name: Discovery-Präfix
+        description: MQTT-Topic-Präfix für die automatische Erkennung durch Home Assistant (normalerweise 'homeassistant').
+      prefix:
+        name: Topic-Präfix
+        description: MQTT-Topic-Präfix für EnOcean-Geräte (z.B. 'enocean' erzeugt Topics wie enocean/gerät/state).
+      client_id:
+        name: Client-ID
+        description: Eindeutige MQTT-Client-Kennung für diese App.

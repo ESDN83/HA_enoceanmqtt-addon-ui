@@ -28,6 +28,7 @@ class ActorTeachInRequest(BaseModel):
     """Request to send teach-in to an actuator"""
     destination: str  # Target actuator address (hex, e.g. "0x05834FA4")
     sender_offset: int = 1  # Offset from base ID (1-127)
+    gateway: str = ""  # name of the gateway to teach through, "" = gateway 1 (ADR-0057)
     # "switch"/"cover" -> F6 rocker, "light" -> A5-38-08,
     # "cover_gfvs" -> A5-3F-7F, the Eltako shutter command path (#40)
     actuator_type: str = "switch"
@@ -40,6 +41,7 @@ class RepeatTeachInRequest(BaseModel):
     """Request to send teach-in repeatedly for 30 seconds"""
     destination: str  # Target actuator address (hex)
     sender_offset: int = 1
+    gateway: str = ""
     actuator_type: str = "switch"
     duration_seconds: int = 30
     interval_seconds: float = 5.0
@@ -55,26 +57,40 @@ class TestActuatorRequest(BaseModel):
 async def get_gateway_info(request: Request) -> Dict[str, Any]:
     """Get EnOcean gateway information including base ID"""
     serial_handler = request.app.state.serial_handler
+    # Every gateway (ADR-0057); the top-level fields stay gateway 1's.
+    gateways = [{
+        "name": g.name,
+        "port": g.port,
+        "is_tcp": g.is_tcp,
+        "connected": g.is_connected,
+        "base_id": g.base_id,
+        # read now, else remembered from an earlier start: which devices belong to it
+        "range_base_id": g.range_base_id,
+    } for g in serial_handler.gateways] if serial_handler else []
 
     if not serial_handler or not serial_handler.is_connected:
         return {
             "connected": False,
             "port": "",
-            "base_id": None
+            "base_id": None,
+            "gateways": gateways,
         }
 
     return {
         "connected": True,
         "port": serial_handler.port,
         "is_tcp": serial_handler.is_tcp,
-        "base_id": serial_handler.base_id
+        "base_id": serial_handler.base_id,
+        "gateways": gateways,
     }
 
 
 @router.post("/read-base-id")
-async def read_base_id(request: Request) -> Dict[str, Any]:
+async def read_base_id(request: Request, gateway: str = "") -> Dict[str, Any]:
     """Read the base ID from the EnOcean USB transceiver"""
     serial_handler = request.app.state.serial_handler
+    if serial_handler:
+        serial_handler = serial_handler.gateway_by_name(gateway)
 
     if not serial_handler or not serial_handler.is_connected:
         raise HTTPException(status_code=503, detail="EnOcean gateway not connected")
@@ -97,6 +113,8 @@ async def teach_in_actuator(req: ActorTeachInRequest, request: Request) -> Dict[
     - Switches/covers: sends F6 (RPS) rocker press+release teach-in
     """
     serial_handler = request.app.state.serial_handler
+    if serial_handler:
+        serial_handler = serial_handler.gateway_by_name(req.gateway)
 
     if not serial_handler or not serial_handler.is_connected:
         raise HTTPException(status_code=503, detail="EnOcean gateway not connected")
@@ -155,6 +173,8 @@ async def teach_in_repeat(req: RepeatTeachInRequest, request: Request) -> Dict[s
     Sends teach-in every interval_seconds for duration_seconds.
     """
     serial_handler = request.app.state.serial_handler
+    if serial_handler:
+        serial_handler = serial_handler.gateway_by_name(req.gateway)
 
     if not serial_handler or not serial_handler.is_connected:
         raise HTTPException(status_code=503, detail="EnOcean gateway not connected")
@@ -231,15 +251,15 @@ async def test_actuator(req: TestActuatorRequest, request: Request) -> Dict[str,
     serial_handler = request.app.state.serial_handler
     device_manager = request.app.state.device_manager
 
-    if not serial_handler or not serial_handler.is_connected:
-        raise HTTPException(status_code=503, detail="EnOcean gateway not connected")
-
     if not device_manager:
         raise HTTPException(status_code=500, detail="Device manager not initialized")
 
     device = device_manager.get_device(req.device_name)
     if not device:
         raise HTTPException(status_code=404, detail=f"Device '{req.device_name}' not found")
+
+    if not serial_handler or not serial_handler.gateway_for(device.sender_id).is_connected:
+        raise HTTPException(status_code=503, detail="EnOcean gateway not connected")
 
     if not device.actuator_type:
         raise HTTPException(status_code=400, detail="Device is not configured as an actuator")
@@ -297,7 +317,8 @@ async def teach_in_websocket(websocket: WebSocket):
         # Get serial handler from app state via websocket.app
         serial_handler = websocket.app.state.serial_handler
 
-        if not serial_handler or not serial_handler.is_connected:
+        # Listening covers every gateway: one of them connected is enough
+        if not serial_handler or not any(g.is_connected for g in serial_handler.gateways):
             await websocket.send_json({
                 "type": "error",
                 "message": "EnOcean gateway not connected"
@@ -306,6 +327,9 @@ async def teach_in_websocket(websocket: WebSocket):
 
         # Set up teach-in callback
         async def on_teach_in(data: Dict[str, Any]):
+            heard_by = serial_handler.heard_by()
+            if heard_by:
+                data = {**data, "gateway": heard_by}
             if session_id in active_teach_in_sessions:
                 try:
                     await active_teach_in_sessions[session_id].send_json({
@@ -317,6 +341,9 @@ async def teach_in_websocket(websocket: WebSocket):
                     logger.error(f"Failed to send teach-in to WebSocket: {e}")
 
         serial_handler.set_teach_in_callback(on_teach_in)
+        # A device that wants an answer gets it through this gateway; none
+        # chosen: through the one that heard it (ADR-0057)
+        serial_handler.teach_gateway = websocket.query_params.get("gateway") or None
 
         # Send ready message
         await websocket.send_json({
@@ -353,6 +380,7 @@ async def teach_in_websocket(websocket: WebSocket):
         # Remove callback
         if serial_handler:
             serial_handler.set_teach_in_callback(None)
+            serial_handler.teach_gateway = None
 
         logger.info(f"Teach-in session ended: {session_id}")
 
@@ -431,18 +459,24 @@ async def test_connection(request: Request) -> Dict[str, Any]:
             "error": "Serial handler not initialized"
         }
 
-    if not serial_handler.is_connected:
-        try:
-            await serial_handler.connect()
-            return {
-                "success": True,
-                "message": "Connection successful"
-            }
-        except Exception as e:
+    if not all(g.is_connected for g in serial_handler.gateways):
+        errors = []
+        for g in serial_handler.gateways:
+            if g.is_connected:
+                continue
+            try:
+                await g.connect()
+            except Exception as e:
+                errors.append(f"{g.name}: {e}" if serial_handler.peers else str(e))
+        if errors:
             return {
                 "success": False,
-                "error": str(e)
+                "error": "; ".join(errors)
             }
+        return {
+            "success": True,
+            "message": "Connection successful"
+        }
 
     return {
         "success": True,
@@ -463,13 +497,16 @@ async def recom_pair(name: str, req: RecomPairRequest, request: Request) -> Dict
     from core.recom import parse_qr, RecomError
     serial_handler = request.app.state.serial_handler
     device_manager = request.app.state.device_manager
-    if not serial_handler or not serial_handler.is_connected or serial_handler.recom is None:
+    if not serial_handler or serial_handler.recom is None:
         raise HTTPException(status_code=503, detail="EnOcean gateway not connected")
     device = device_manager.get_device(name) if device_manager else None
     if device is None:
         raise HTTPException(status_code=404, detail=f"Device '{name}' not found")
     if not device.sender_id:
         raise HTTPException(status_code=400, detail="The device needs a sender ID first")
+    # Through the gateway its sender belongs to (ADR-0057)
+    if not serial_handler.gateway_for(device.sender_id).is_connected:
+        raise HTTPException(status_code=503, detail="EnOcean gateway not connected")
     label = parse_qr(req.qr)
     if label is None:
         raise HTTPException(status_code=400, detail="This is not an EnOcean QR code with a security code (30S...+11Z...)")
@@ -493,6 +530,7 @@ class RecomAddRequest(BaseModel):
     qr: str
     actuator_type: Optional[str] = ""
     room: Optional[str] = ""
+    gateway: str = ""  # its Base ID becomes the sender; "" = gateway 1
 
 
 def _default_role(eep: str) -> str:
@@ -518,6 +556,8 @@ async def recom_add(req: RecomAddRequest, request: Request) -> Dict[str, Any]:
     from api.devices import DeviceCreate, create_device, _validate_device_name
     serial_handler = request.app.state.serial_handler
     device_manager = request.app.state.device_manager
+    if serial_handler:
+        serial_handler = serial_handler.gateway_by_name(req.gateway)
     if not serial_handler or not serial_handler.is_connected or serial_handler.recom is None:
         raise HTTPException(status_code=503, detail="EnOcean gateway not connected")
     name = _validate_device_name(req.name)
@@ -569,13 +609,16 @@ async def secure_teach_in(name: str, req: SecureTeachInRequest, request: Request
     from core.secure import SecureSendError
     serial_handler = request.app.state.serial_handler
     device_manager = request.app.state.device_manager
-    if not serial_handler or not serial_handler.is_connected or serial_handler.secure is None:
+    if not serial_handler or serial_handler.secure is None:
         raise HTTPException(status_code=503, detail="EnOcean gateway not connected")
     device = device_manager.get_device(name) if device_manager else None
     if device is None:
         raise HTTPException(status_code=404, detail=f"Device '{name}' not found")
     if not device.sender_id:
         raise HTTPException(status_code=400, detail="The device needs a sender ID first")
+    # Through the gateway its sender belongs to (ADR-0057)
+    if not serial_handler.gateway_for(device.sender_id).is_connected:
+        raise HTTPException(status_code=503, detail="EnOcean gateway not connected")
     if req.telegrams not in (2, 3):
         raise HTTPException(status_code=400, detail="telegrams must be 2 or 3")
     sender = int(device.sender_id.replace("0x", "").replace("0X", ""), 16)

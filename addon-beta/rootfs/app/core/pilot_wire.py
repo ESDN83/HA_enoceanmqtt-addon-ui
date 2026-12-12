@@ -245,7 +245,7 @@ class PilotWire:
                 if not (self.meters(device) and device.sender_id):
                     continue
                 # A poll that falls into a reconnect waits for it (#51).
-                if not await self.serial_handler.wait_connected(5):
+                if not await self.serial_handler.gateway_for(device.sender_id).wait_connected(5):
                     logger.warning(f"{device.name} not polled: transceiver not connected")
                     continue
                 await self.query(device)

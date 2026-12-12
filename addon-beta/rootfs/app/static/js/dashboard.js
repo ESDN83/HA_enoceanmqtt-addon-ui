@@ -52,7 +52,19 @@ async function loadStatus() {
             enoceanCard.classList.add('disconnected');
             enoceanCard.classList.remove('connected');
         }
-        document.getElementById('enocean-port').textContent = data.enocean.port || t('status.not_configured', 'Not configured');
+        const gws = data.enocean.gateways || [];
+        const portEl = document.getElementById('enocean-port');
+        if (gws.length > 1) {
+            // Several gateways (ADR-0057): one line each, the badge counts the connected ones
+            // Connected but no Base ID: something answers there, but no transceiver
+            const ok = g => g.connected && g.base_id;
+            portEl.innerHTML = gws.map(g => `<div style="font-size: .95rem"><i class="bi bi-circle-fill ${ok(g) ? 'text-success' : g.connected ? 'text-warning' : 'text-danger'}" style="font-size: .6em"></i> ${escapeHtml(g.name)}<div class="text-muted text-truncate" style="font-size: .75rem" title="${escapeHtml(g.port)}">${escapeHtml(g.port)}${g.connected && !g.base_id ? ' · ' + escapeHtml(t('status.no_base_id', 'no transceiver answer')) : ''}</div></div>`).join('');
+            const up = gws.filter(ok).length;
+            enoceanConn.className = 'badge ' + (up === gws.length ? 'bg-success' : up ? 'bg-warning text-dark' : 'bg-danger');
+            enoceanConn.textContent = `${up}/${gws.length} ` + t('status.connected', 'Connected');
+        } else {
+            portEl.textContent = data.enocean.port || t('status.not_configured', 'Not configured');
+        }
 
         // Update counts
         document.getElementById('device-count').textContent = data.devices.count;

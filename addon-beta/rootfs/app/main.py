@@ -24,7 +24,7 @@ from api import devices, eep, mappings, system, gateway
 
 # Import core components
 from core.mqtt_handler import MQTTHandler
-from core.serial_handler import SerialHandler, RPS_HOLD_SECONDS, keep_level_when_off
+from core.serial_handler import SerialHandler, RPS_HOLD_SECONDS, keep_level_when_off, gateway_key
 from core.device_manager import DeviceManager
 from core.eep_manager import EEPManager
 from core.mapping_manager import MappingManager
@@ -55,6 +55,28 @@ logger = logging.getLogger(__name__)
 # /data/ is the correct persistent storage for HA addons (survives updates)
 CONFIG_PATH = os.getenv("CONFIG_PATH", "/data")
 ENOCEAN_PORT = os.getenv("ENOCEAN_PORT", "")
+
+
+def _extra_gateways(path: str = "/data/options.json") -> list:
+    """(name, port) of the gateways in the `gateways` option (ADR-0057).
+    Gateway 1 stays serial_port/tcp_port, read by run.sh."""
+    try:
+        with open(path) as f:
+            entries = json.load(f).get("gateways") or []
+    except (OSError, ValueError):
+        return []
+    out = []
+    for i, g in enumerate(entries, start=2):
+        port = str(g.get("tcp_port") or g.get("serial_port") or "").strip()
+        name = str(g.get("name") or "").strip() or f"Gateway {i}"
+        if g.get("tcp_port") and not port.startswith("tcp:"):
+            logger.error(f"Gateway '{name}': TCP port '{port}' is not in the form tcp:host:port, "
+                         f"e.g. tcp:192.168.1.118:8638")
+        if port:
+            out.append((name, port))
+        else:
+            logger.warning(f"Gateway '{name}' has neither a serial port nor a TCP port, skipped")
+    return out
 CACHE_DEVICE_STATES = os.getenv("CACHE_DEVICE_STATES", "true").lower() == "true"
 # Gateway diagnostics entities are opt-in (#38). Off means the discovery
 # configs are never published, so an installation that does not want them never
@@ -74,6 +96,21 @@ AVAILABILITY_STARTUP_GRACE_SECONDS = 120
 # moving that we started, and the fallback direction is harmless.
 _last_cover_rocker: dict = {}
 from app_version import VERSION  # single source of truth (reads config.yaml)
+
+
+def _asset_tag() -> str:
+    """Version plus a hash of the static files' mtimes: a changed file under
+    an unchanged version (beta rebuild, dev deploy) still loads fresh."""
+    import hashlib
+    h = hashlib.md5()
+    root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
+    for d, _, files in sorted(os.walk(root)):
+        for f in sorted(files):
+            h.update(f"{f}{os.stat(os.path.join(d, f)).st_mtime_ns}".encode())
+    return f"{VERSION}.{h.hexdigest()[:8]}"
+
+
+ASSET_TAG = _asset_tag()
 
 # Global instances
 mqtt_handler: MQTTHandler = None
@@ -165,9 +202,16 @@ async def lifespan(app: FastAPI):
     # the whole addon, otherwise the supervisor restarts us in a loop and
     # the UI is never reachable for reconfiguration. On failure we start a
     # background task that retries until the gateway comes up.
-    if ENOCEAN_PORT:
+    extra_gateways = _extra_gateways()
+    primary_port = ENOCEAN_PORT
+    primary_name = "Gateway 1"
+    if not primary_port and extra_gateways:
+        # serial_port and tcp_port empty: the first list entry is gateway 1
+        primary_name, primary_port = extra_gateways.pop(0)
+    if primary_port:
         serial_handler = SerialHandler(
-            port=ENOCEAN_PORT,
+            port=primary_port,
+            name=primary_name,
             device_manager=device_manager,
             mqtt_handler=mqtt_handler,
             eep_manager=eep_manager,
@@ -202,6 +246,18 @@ async def lifespan(app: FastAPI):
         serial_handler.secure = SecureDevices(CONFIG_PATH)
         serial_handler.recom = Recom(serial_handler)
 
+        for name, port in extra_gateways:
+            serial_handler.add_peer(SerialHandler(port=port, name=name, primary=serial_handler))
+            logger.info(f"Gateway '{name}' at {port}")
+        # Each gateway's last Base ID, so commands find their gateway while it
+        # is offline (ADR-0057). Hardware data: not part of a backup.
+        serial_handler.load_known_base_ids(os.path.join(CONFIG_PATH, "gateway_base_ids.json"))
+        if serial_handler.peers:
+            serial_handler.heard = _load_json(HEARD_FILE) or {}
+            for per_gw in serial_handler.heard.values():
+                for gw, (epoch, _) in per_gw.items():
+                    serial_handler.last_rx[gw] = max(epoch, serial_handler.last_rx.get(gw, 0))
+
         try:
             # connect() logs the same sentence itself. Logging it twice from
             # two places reads like two connections, which is exactly the
@@ -209,7 +265,11 @@ async def lifespan(app: FastAPI):
             await serial_handler.connect()
         except Exception as e:
             logger.error(f"Initial EnOcean connect failed: {e}, will retry in background")
-            asyncio.create_task(_serial_background_connect(serial_handler, ENOCEAN_PORT))
+            asyncio.create_task(_serial_background_connect(serial_handler, primary_port))
+        # In the background: an unreachable second gateway must not hold up
+        # the start of the app.
+        for peer in serial_handler.peers:
+            asyncio.create_task(_connect_peer(peer))
     else:
         logger.warning("EnOcean port not configured - running without EnOcean communication")
 
@@ -274,6 +334,7 @@ async def lifespan(app: FastAPI):
 
     # Shutdown
     logger.info("Shutting down EnOcean MQTT Add-on...")
+    _save_heard()
 
     if availability_task:
         availability_task.cancel()
@@ -286,7 +347,8 @@ async def lifespan(app: FastAPI):
         await command_queue.stop()
 
     if serial_handler:
-        await serial_handler.disconnect()
+        for g in serial_handler.gateways:
+            await g.disconnect()
 
     if mqtt_handler:
         # disconnect() publishes offline status for all devices and gateway
@@ -336,6 +398,7 @@ async def _availability_watchdog(started_at: datetime):
 
             for name in list(device_manager.devices):
                 await _evaluate_availability(name)
+            _save_heard()
 
             for gone in set(_availability_known) - set(device_manager.devices):
                 _availability_known.pop(gone, None)
@@ -432,6 +495,64 @@ def _parse_last_seen(value) -> Optional[datetime]:
     except (TypeError, ValueError):
         return None
     return ts if ts.tzinfo else ts.replace(tzinfo=timezone.utc)
+
+
+HEARD_FILE = os.path.join(CONFIG_PATH, "gateway_heard.json")
+
+
+def _iso(epoch):
+    return datetime.fromtimestamp(epoch, timezone.utc).isoformat() if epoch else None
+
+
+def _load_json(path):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except (OSError, ValueError, TypeError):
+        return None
+
+
+def _save_heard():
+    """Which gateway heard each device last, and how well: kept over a
+    restart, written at most once a minute (ADR-0057)."""
+    if not serial_handler or not serial_handler._heard_dirty:
+        return
+    serial_handler._heard_dirty = False
+    try:
+        with open(HEARD_FILE + ".tmp", "w") as f:
+            json.dump(serial_handler.heard, f)
+        os.replace(HEARD_FILE + ".tmp", HEARD_FILE)
+    except OSError as e:
+        logger.warning(f"Gateway reception not saved: {e}")
+
+
+def _known_gateway_names():
+    try:
+        with open(os.path.join(CONFIG_PATH, "gateway_base_ids.json")) as f:
+            return list(json.load(f))
+    except (OSError, ValueError, TypeError):
+        return []
+
+
+async def _connect_peer(peer):
+    try:
+        await peer.connect()
+    except Exception as e:
+        logger.error(f"Gateway '{peer.name}': initial connect failed: {e}, will retry in background")
+        await _serial_background_connect(peer, peer.port)
+        return
+    _warn_shared_base_ids(peer)
+
+
+def _warn_shared_base_ids(handler):
+    """Two gateways with one Base ID cannot be told apart when sending."""
+    seen = {}
+    for g in handler.gateways:
+        if g.base_id:
+            if g.base_id in seen:
+                logger.warning(f"Gateways '{seen[g.base_id]}' and '{g.name}' share Base ID {g.base_id}: "
+                               f"commands for it go through '{seen[g.base_id]}'")
+            seen.setdefault(g.base_id, g.name)
 
 
 async def _serial_background_connect(handler, port: str):
@@ -569,8 +690,24 @@ async def _publish_all_discoveries():
     # otherwise the entities would linger as unavailable forever: a retained
     # discovery config outlives the add-on that published it.
     try:
+        peers = serial_handler.peers if serial_handler else []
         configs = mapping_manager.get_gateway_diagnostic_configs(
-            mqtt_handler.prefix, sw_version=VERSION)
+            mqtt_handler.prefix, sw_version=VERSION,
+            extra_gateways=[(g.key, g.name) for g in peers])
+        # Gateways no longer in the options lose their entities: the names
+        # published before, and those with a remembered Base ID.
+        current = {g.key for g in serial_handler.gateways} if serial_handler else set()
+        entities_file = os.path.join(CONFIG_PATH, "gateway_entities.json")
+        earlier = set(_load_json(entities_file) or []) | set(_known_gateway_names())
+        gone = {gateway_key(n): n for n in earlier}
+        gone = [(k, n) for k, n in gone.items() if k not in current]
+        keep = {c["unique_id"] for c in configs}
+        for item in mapping_manager.get_gateway_diagnostic_configs(
+                mqtt_handler.prefix, extra_gateways=gone):
+            if item["unique_id"] in keep:
+                continue
+            await mqtt_handler.remove_discovery_config(
+                component=item["component"], unique_id=item["unique_id"])
         for item in configs:
             if GATEWAY_DIAGNOSTICS:
                 await mqtt_handler.publish_discovery_config(
@@ -583,6 +720,11 @@ async def _publish_all_discoveries():
                     component=item["component"],
                     unique_id=item["unique_id"]
                 )
+        try:
+            with open(entities_file, "w") as f:
+                json.dump([g.name for g in peers] if GATEWAY_DIAGNOSTICS else [], f)
+        except OSError as e:
+            logger.warning(f"Gateway entity list not saved: {e}")
         if GATEWAY_DIAGNOSTICS:
             logger.info(f"Gateway diagnostics on: published {len(configs)} entities")
             await _publish_gateway_state(force=True)
@@ -627,6 +769,9 @@ def _gateway_diagnostics_state() -> Dict:
         "transceiver_connected": bool(serial_handler and serial_handler.is_connected),
         "base_id": serial_handler.base_id if serial_handler else None,
         "device_count": device_manager.device_count if device_manager else 0,
+        **{f"gw_{g.key}_{k}": v for g in (serial_handler.peers if serial_handler else [])
+           for k, v in (("connected", g.is_connected and g.base_id is not None), ("base_id", g.base_id),
+                        ("last_telegram", _iso(serial_handler.last_rx.get(g.name))))},
         "last_telegram": None,
         "version": VERSION,
     }
@@ -634,6 +779,9 @@ def _gateway_diagnostics_state() -> Dict:
         recent = telegram_buffer.get_recent(1)
         if recent:
             state["last_telegram"] = recent[0].get("timestamp")
+    if serial_handler and serial_handler.peers:
+        # Several gateways: this device is gateway 1, the others have their own
+        state["last_telegram"] = _iso(serial_handler.last_rx.get(serial_handler.name))
     if state["last_telegram"] is None:
         state["last_telegram"] = _last_telegram_from_cache()
     # The queue's counters belong to this payload whether or not the queue
@@ -820,16 +968,17 @@ async def _handle_device_command(device_name: str, payload: str, entity: str = N
     # A command that arrives while the transport reconnects (about a second
     # after a gateway closed the connection) waits for it instead of being
     # dropped (issue #51).
-    if serial_handler and not serial_handler.is_connected:
-        await serial_handler.wait_connected(5)
-    if not serial_handler or not serial_handler.is_connected:
-        logger.warning(f"Command for {device_name} not sent: transceiver not connected")
-        return
-
     if not device_manager:
         return
 
     device = device_manager.get_device(device_name)
+    # The gateway the device's sender belongs to (ADR-0057).
+    gw = serial_handler.gateway_for(device.sender_id if device else None) if serial_handler else None
+    if gw and not gw.is_connected:
+        await gw.wait_connected(5)
+    if not gw or not gw.is_connected:
+        logger.warning(f"Command for {device_name} not sent: transceiver not connected")
+        return
     if not device:
         logger.warning(f"Command for unknown device: {device_name}")
         return
@@ -1215,7 +1364,7 @@ async def root(request: Request):
     # Never cache the page: it names the script versions to load, and a
     # cached copy kept a browser on the previous version's scripts.
     return templates.TemplateResponse(request, "index.html", {
-        "version": VERSION
+        "version": VERSION, "asset_tag": ASSET_TAG
     }, headers={"Cache-Control": "no-store"})
 
 

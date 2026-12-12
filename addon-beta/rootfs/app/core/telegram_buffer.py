@@ -24,6 +24,7 @@ class TelegramEntry:
     eep_id: Optional[str] = None
     decoded: Optional[Dict[str, Any]] = None
     is_teach_in: bool = False
+    gateway: Optional[str] = None  # which gateway heard it, with several (ADR-0057)
 
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)
@@ -47,7 +48,8 @@ class TelegramBuffer:
         device_name: Optional[str] = None,
         eep_id: Optional[str] = None,
         decoded: Optional[Dict[str, Any]] = None,
-        is_teach_in: bool = False
+        is_teach_in: bool = False,
+        gateway: Optional[str] = None
     ):
         """Add a telegram to the buffer"""
         entry = TelegramEntry(
@@ -65,7 +67,8 @@ class TelegramBuffer:
             device_name=device_name,
             eep_id=eep_id,
             decoded=decoded,
-            is_teach_in=is_teach_in
+            is_teach_in=is_teach_in,
+            gateway=gateway
         )
         self._buffer.append(entry)
 

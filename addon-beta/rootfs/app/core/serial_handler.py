@@ -6,7 +6,12 @@ Uses a dedicated thread for serial I/O to avoid blocking the asyncio event loop.
 """
 
 import os
+import re
+import json
 import time
+import inspect
+import functools
+import contextvars
 import logging
 import asyncio
 import serial
@@ -24,6 +29,50 @@ from core.secure import RORG_SEC, RORG_SEC_ENCAPS, RORG_SEC_TI, SecureSendError
 from core.recom import RORG_SYS_EX
 
 logger = logging.getLogger(__name__)
+
+# Several gateways (ADR-0057). The gateway a telegram came in through, so an
+# answer to it (UTE, valve teach-in) takes its sender from that gateway.
+_RX_GATEWAY: contextvars.ContextVar = contextvars.ContextVar("rx_gateway", default=None)
+# The same telegram heard by two gateways is processed once.
+DEDUP_SECONDS = 0.3
+# What every gateway shares with gateway 1: devices, MQTT, the device state
+# of covers and teach-in. A second gateway only owns its transport.
+_SHARED = frozenset({
+    "device_manager", "mqtt_handler", "eep_manager", "telegram_buffer",
+    "_telegram_callbacks", "_teach_in_callback", "_pending_senders",
+    "valve_control", "pilot_wire", "rocker_events", "button_events", "secure",
+    "recom", "_rps_sender_locks", "_cover_commands", "_cover_motion",
+    "_cover_stop_sent", "_unknown_logged", "_base_id_file",
+})
+
+
+def _dbm(optional: bytes) -> int:
+    """Signal strength from RADIO_ERP1 optional data: SubTelNum (1),
+    Destination ID (4), dBm (1, negated), Security Level (1). Index 4 was
+    read until beta9, the destination's last byte, so RSSI was never set.
+    Valid EnOcean RSSI is roughly -20 to -120 dBm; 0 = not available."""
+    if len(optional) >= 6 and 20 <= optional[5] <= 120:
+        return -optional[5]
+    return 0
+
+
+def gateway_key(name: str) -> str:
+    """A gateway name as an id part (HA entity ids, MQTT payload keys)."""
+    return re.sub(r"[^a-z0-9]+", "_", name.lower()).strip("_") or "gateway"
+
+
+def _routed(param: str):
+    """Send through the gateway whose Base ID range holds the sender: an
+    actuator only listens to the sender it was taught (ADR-0057)."""
+    def deco(fn):
+        sig = inspect.signature(fn)
+
+        @functools.wraps(fn)
+        async def wrapper(self, *args, **kwargs):
+            sender = sig.bind(self, *args, **kwargs).arguments.get(param)
+            return await fn(self.gateway_for(sender), *args, **kwargs)
+        return wrapper
+    return deco
 
 # ESP3 Protocol constants
 SYNC_BYTE = 0x55
@@ -206,9 +255,23 @@ class SerialHandler:
         device_manager=None,
         mqtt_handler=None,
         eep_manager=None,
-        telegram_buffer=None
+        telegram_buffer=None,
+        name: str = "Gateway 1",
+        primary: "Optional[SerialHandler]" = None,
     ):
         self.port = port
+        self.name = name
+        self._primary = primary      # gateway 1, None on gateway 1 itself
+        self.peers: List["SerialHandler"] = []
+        self._seen: Dict[bytes, float] = {}
+        # Root only, with several gateways: sender -> {gateway: [epoch, dBm]}
+        self.heard: Dict[str, Dict[str, list]] = {}
+        self.last_rx: Dict[str, float] = {}  # gateway name -> epoch
+        self.teach_gateway: Optional[str] = None  # set by an automatic teach-in
+        self._heard_dirty = False
+        # Base ID read at an earlier start: routing works while offline
+        self._known_base_id: Optional[int] = None
+        self._base_id_file: Optional[str] = None
         self.device_manager = device_manager
         self.mqtt_handler = mqtt_handler
         self.eep_manager = eep_manager
@@ -270,6 +333,54 @@ class SerialHandler:
         # finds the counter moved on knows a newer one has taken over and
         # stops, so a stale one can never keep reading. See _stop_reader.
         self._reader_generation: int = 0
+        if primary is not None:
+            for attr in _SHARED:
+                self.__dict__.pop(attr, None)
+
+    def __getattr__(self, name):
+        # Only reached for attributes a second gateway does not hold itself.
+        primary = self.__dict__.get("_primary")
+        if primary is not None and name in _SHARED:
+            return getattr(primary, name)
+        raise AttributeError(name)
+
+    @property
+    def gateways(self) -> List["SerialHandler"]:
+        root = self._primary or self
+        return [root] + root.peers
+
+    def add_peer(self, peer: "SerialHandler"):
+        self.peers.append(peer)
+
+    def gateway_for(self, sender_id) -> "SerialHandler":
+        """The gateway whose Base ID range holds this sender ID. Else the
+        gateway chosen on a device with this sender (a chip ID, a gateway
+        never connected), else gateway 1."""
+        root = self._primary or self
+        if isinstance(sender_id, str):
+            try:
+                sender_id = int(sender_id.lower().replace("0x", ""), 16)
+            except ValueError:
+                sender_id = None
+        if sender_id is None or not root.peers:
+            return root
+        for g in root.gateways:
+            if g._in_range(sender_id):
+                return g
+        for d in (root.device_manager.devices.values() if root.device_manager else []):
+            if d.gateway and d.sender_id:
+                try:
+                    if int(str(d.sender_id).lower().replace("0x", ""), 16) == sender_id:
+                        return root.gateway_by_name(d.gateway)
+                except ValueError:
+                    pass
+        return root
+
+    def gateway_by_name(self, name: Optional[str]) -> "SerialHandler":
+        for g in self.gateways:
+            if name and g.name == name:
+                return g
+        return self._primary or self
 
     @property
     def is_connected(self) -> bool:
@@ -742,6 +853,32 @@ class SerialHandler:
         raise ConnectionError("No transport available")
 
     async def _process_radio_telegram(self, data: bytes, optional: bytes):
+        """Hand a received telegram to gateway 1's processing, once: the
+        copy a second gateway hears too is dropped (ADR-0057)."""
+        root = self._primary or self
+        if root.peers and len(data) >= 6:
+            # Every copy counts here: when and how well each gateway hears it
+            sender = f"0x{int.from_bytes(data[-5:-1], 'big'):08X}"
+            root.heard.setdefault(sender, {})[self.name] = [round(time.time()), _dbm(optional)]
+            root.last_rx[self.name] = time.time()
+            root._heard_dirty = True
+            now = time.monotonic()
+            key = bytes(data[:-1])  # without status: it counts repeater hops
+            last = root._seen.get(key)
+            if last is not None and now - last < DEDUP_SECONDS:
+                logger.debug(f"RX [0x{int.from_bytes(data[-5:-1], 'big'):08X}] "
+                             f"also heard by {self.name}, dropped")
+                return
+            if len(root._seen) > 500:
+                root._seen = {k: v for k, v in root._seen.items() if now - v < DEDUP_SECONDS}
+            root._seen[key] = now
+        token = _RX_GATEWAY.set(self)
+        try:
+            await root._handle_radio_telegram(data, optional)
+        finally:
+            _RX_GATEWAY.reset(token)
+
+    async def _handle_radio_telegram(self, data: bytes, optional: bytes):
         """Process a received radio telegram"""
         if len(data) < 6:
             return
@@ -770,12 +907,7 @@ class SerialHandler:
         # Index 4 was read until beta9, the last byte of the destination ID,
         # which is 0xFF for every broadcast, so RSSI was never set.
         # Valid EnOcean RSSI: roughly -20 to -120 dBm.
-        dbm = 0
-        if len(optional) >= 6:
-            raw_dbm = optional[5]
-            if 20 <= raw_dbm <= 120:
-                dbm = -raw_dbm
-            # else: 0 = not available (0xFF, 0x00, or out-of-range)
+        dbm = _dbm(optional)
 
         telegram = RadioTelegram(
             rorg=rorg,
@@ -911,7 +1043,8 @@ class SerialHandler:
                 device_name=device_name,
                 eep_id=eep_id,
                 decoded=decoded,
-                is_teach_in=is_teach_in
+                is_teach_in=is_teach_in,
+                gateway=(_RX_GATEWAY.get() or self).name if self.peers else None
             )
 
         # Call registered callbacks
@@ -921,10 +1054,66 @@ class SerialHandler:
             except Exception as e:
                 logger.error(f"Telegram callback error: {e}")
 
+    def _in_range(self, sender_id: int) -> bool:
+        """True for this transceiver's base ID range (base ID + 0..127).
+        Offline, the Base ID remembered from an earlier start counts."""
+        base = self._base_id if self._base_id is not None else self._known_base_id
+        return base is not None and 0 <= sender_id - base <= 0x7F
+
+    def heard_by(self) -> Optional[str]:
+        """Name of the gateway the telegram being handled came in on, with
+        more than one gateway; None otherwise."""
+        g = _RX_GATEWAY.get()
+        return g.name if g is not None and self.peers else None
+
+    @property
+    def key(self) -> str:
+        return gateway_key(self.name)
+
+    @property
+    def range_base_id(self) -> Optional[str]:
+        """The Base ID this gateway sends from: read now, else remembered."""
+        base = self._base_id if self._base_id is not None else self._known_base_id
+        return f"0x{base:08X}" if base is not None else None
+
+    def _read_known_base_ids(self) -> Dict[str, str]:
+        try:
+            with open(self._base_id_file) as f:
+                known = json.load(f)
+            return known if isinstance(known, dict) else {}
+        except (OSError, ValueError, TypeError):
+            return {}
+
+    def load_known_base_ids(self, path: str):
+        """Load each gateway's last Base ID, keyed by gateway name (ADR-0057)."""
+        self._base_id_file = path
+        known = self._read_known_base_ids()
+        for g in self.gateways:
+            try:
+                g._known_base_id = int(str(known[g.name]), 16)
+            except (KeyError, ValueError):
+                pass
+
+    def _remember_base_id(self):
+        if not self._base_id_file or self._base_id is None:
+            return
+        known = self._read_known_base_ids()
+        value = f"0x{self._base_id:08X}"
+        if known.get(self.name) == value:
+            return
+        known[self.name] = value
+        try:
+            tmp = self._base_id_file + ".tmp"
+            with open(tmp, "w") as f:
+                json.dump(known, f, indent=2)
+            os.replace(tmp, self._base_id_file)
+        except OSError as e:
+            logger.warning(f"Base ID of gateway '{self.name}' not saved: {e}")
+
     def _is_own_sender(self, sender_id: int) -> bool:
-        """True for the transceiver's base ID range (base ID + 0..127), the
-        sender IDs this app transmits with."""
-        return self._base_id is not None and 0 <= sender_id - self._base_id <= 0x7F
+        """True for the base ID range of any of our gateways, the sender IDs
+        this app transmits with."""
+        return any(g._in_range(sender_id) for g in self.gateways)
 
     def _is_teach_in(self, telegram: RadioTelegram) -> bool:
         """Check if telegram is a teach-in"""
@@ -1047,6 +1236,7 @@ class SerialHandler:
         except Exception as e:
             logger.error(f"UTE teach-in response to 0x{destination:08X} not sent: {e}")
 
+    @_routed("sender_id")
     async def send_radio_addressed(self, rorg: int, sender_id: int, data: bytes, destination: int,
                                    label: str = "", secret: bool = False) -> bool:
         """One telegram of any RORG to one device, e.g. a SYS_EX part (#67).
@@ -1060,6 +1250,7 @@ class SerialHandler:
         async with self._tx_slot():
             return await self._send_radio_packet(packet, label or f"RORG {rorg:02X}", line)
 
+    @_routed("sender_id")
     async def send_secure_teach_in(self, sender_id: int, destination: int, parts: int = 3) -> bool:
         """Hand a new key to a device. Three telegrams are addressed to it,
         two are broadcast (they are too long to be addressed). The key is in
@@ -1116,6 +1307,7 @@ class SerialHandler:
         if self.recom is not None:
             self.recom.handle_message(source, function, bytes(data[4:]))
 
+    @_routed("sender_id")
     async def send_vld_addressed(self, sender_id: int, data: bytes, destination: int,
                                  label: str = "") -> bool:
         """One VLD (D2) telegram to one device, e.g. a pilot wire command."""
@@ -1131,6 +1323,7 @@ class SerialHandler:
                     f"from 0x{sender_id:08X}")
         return ok
 
+    @_routed("sender_id")
     async def send_4bs_addressed(self, sender_id: int, data: bytes, destination: int,
                                  label: str = "") -> bool:
         """One 4BS telegram to one device, e.g. a valve's reply (ADR-0029)."""
@@ -1146,6 +1339,7 @@ class SerialHandler:
                     f"from 0x{sender_id:08X}")
         return ok
 
+    @_routed("response_sender")
     async def send_ute_response(self, destination: int, response_sender: int,
                                 query_data: bytes) -> bool:
         """Send a UTE (RORG 0xD4) EEP teach-in *response* accepting the pairing.
@@ -1911,30 +2105,33 @@ class SerialHandler:
         Logs the specific reason (not-connected / timeout / transport-lost)
         so callers can tell why it failed by reading the log.
         """
+        where = f" ({self.name})" if len(self.gateways) > 1 else ""
         try:
             response = await self._send_command(CO_RD_IDBASE)
         except NotConnectedError as e:
-            logger.warning(f"Base ID read skipped: {e}")
+            logger.warning(f"Base ID{where} read skipped: {e}")
             return None
         except CommandTimeoutError as e:
-            logger.error(f"Base ID read timed out: {e}")
+            logger.error(f"Base ID{where} read timed out: {e}")
             return None
         except TransportLostError as e:
-            logger.error(f"Base ID read failed (transport lost): {e}")
+            logger.error(f"Base ID{where} read failed (transport lost): {e}")
             return None
 
         if not response or len(response) < 5:
-            logger.error(f"Invalid base ID response: {response}")
+            logger.error(f"Invalid base ID{where} response: {response}")
             return None
 
         return_code = response[0]
         if return_code != 0x00:
-            logger.error(f"Base ID read failed with code: {return_code:#04x}")
+            logger.error(f"Base ID{where} read failed with code: {return_code:#04x}")
             return None
 
         base_id = int.from_bytes(response[1:5], 'big')
         self._base_id = base_id
-        logger.info(f"Transceiver base ID: 0x{base_id:08X}")
+        self._known_base_id = base_id
+        self._remember_base_id()
+        logger.info(f"Transceiver base ID{where}: 0x{base_id:08X}")
         return f"0x{base_id:08X}"
 
     @property
@@ -1961,8 +2158,12 @@ class SerialHandler:
             return self._pending_senders[key]
         used = {str(d.sender_id).lower().replace("0x", "").zfill(8) for d in devices if d.sender_id}
         used |= {f"{sid:08x}" for sid in self._pending_senders.values()}
+        # From the gateway chosen for the teach-in, else the one that heard
+        # the module: the answer goes out there.
+        gw = (self.gateway_by_name(self.teach_gateway) if self.teach_gateway else None) \
+            or _RX_GATEWAY.get() or self
         for offset in range(1, 128):
-            sid = self.get_sender_id(offset)
+            sid = gw.get_sender_id(offset)
             if sid is None:
                 return None
             if f"{sid:08x}" not in used:
@@ -2153,6 +2354,7 @@ class SerialHandler:
         logger.info(f"=== GFVS TEACH-IN COMPLETE === {rounds * 2} telegrams")
         return bool(ok)
 
+    @_routed("sender_id")
     async def send_a5_eltako_cover_command(self, sender_id: int, command: str,
                                            seconds: float = 0.0,
                                            invert: bool = False,
@@ -2197,6 +2399,7 @@ class SerialHandler:
             sender_id=sender_id, rorg=0xA5, data=data, destination=0xFFFFFFFF
         )
 
+    @_routed("sender_id")
     async def send_a5_dimmer_command(self, sender_id: int, command: str,
                                      dim_value: int = 255, ramp_time: int = 1) -> bool:
         """Send A5-38-08 Central Command Dimming telegram.
@@ -2235,6 +2438,7 @@ class SerialHandler:
         )
         return success
 
+    @_routed("sender_id")
     async def send_d2_05_command(self, sender_id: int, destination: int,
                                  command: str, ha_position: int = None,
                                  channel: int = 0, invert: bool = False) -> bool:
@@ -2313,6 +2517,7 @@ class SerialHandler:
             status=0x00
         )
 
+    @_routed("sender_id")
     async def send_d2_01_command(self, sender_id: int, destination: int,
                                  command: str, channel: int = 0) -> bool:
         """Send a D2-01 (Electronic switch/dimmer) "Actuator Set Output" command.
@@ -2406,6 +2611,7 @@ class SerialHandler:
         return (bytes([SYNC_BYTE]) + header + bytes([header_crc])
                 + packet_data + optional + bytes([data_crc]))
 
+    @_routed("sender_id")
     async def send_telegram(self, sender_id: int, rorg: int, data: bytes, destination: int = 0xFFFFFFFF, status: int = None):
         """Send an EnOcean telegram.
 
@@ -2431,6 +2637,7 @@ class SerialHandler:
             logger.error(f"Cannot send {label}: {e}")
             return False
 
+    @_routed("sender_id")
     async def send_rps_press_release(self, sender_id: int, press_data: int,
                                      destination: int = 0xFFFFFFFF,
                                      hold: float = RPS_HOLD_SECONDS,

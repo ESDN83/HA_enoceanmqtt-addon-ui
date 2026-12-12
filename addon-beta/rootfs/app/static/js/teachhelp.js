@@ -9,7 +9,7 @@ let _catalogDevice = null;   // the catalogue entry the user picked, if any
 let _teachHelpLang = null;   // language the help was rendered in
 
 function _fig(art, caption) {
-    const src = getApiUrl(`/static/img/teach/${art}.svg?v=${window.APP_ASSET_V || ''}`);
+    const src = getApiUrl(`/static/img/teach/${art}.svg?v=${window.APP_ASSET_Q || ''}`);
     return `<figure class="teach-fig">
         <a href="${src}" target="_blank" rel="noopener"><img src="${src}" alt="${escapeHtml(caption)}" loading="lazy"></a>
         <figcaption>${escapeHtml(caption)}</figcaption>
@@ -37,7 +37,8 @@ function _renderGuide() {
     const col = (method, uses) => `<div class="col-md-4"><div class="teach-choice h-100">
             <div class="mb-2">${_methodBadge(method)}</div>${_list(uses)}</div></div>`;
     el.innerHTML = `
-        <h5 class="mt-4"><i class="bi bi-signpost-split"></i> ${escapeHtml(t('help.start_title', 'New to EnOcean? Start here'))}</h5>
+        <details class="teach-details mt-3">
+            <summary><i class="bi bi-signpost-split"></i> ${escapeHtml(t('help.start_title', 'New to EnOcean? Start here'))}</summary>
         <p class="small text-muted">${escapeHtml(t('help.start_intro', 'Every EnOcean device has a fixed ID (its address, 8 hex digits) and a profile (EEP) that says what its telegrams mean. Adding a device tells the app both. Which way to use depends on the device:'))}</p>
         <div class="row g-3">
             ${col('auto', [
@@ -56,25 +57,27 @@ function _renderGuide() {
                 t('help.use_man_3', 'Teach-in did not detect the device'),
             ])}
         </div>
-
-        <h6 class="mt-4"><i class="bi bi-search"></i> ${escapeHtml(t('help.find_title', 'Find your device'))}</h6>
-        <input type="search" class="form-control" id="catalog-search" oninput="renderCatalogResults()"
-               placeholder="${escapeHtml(t('help.find_placeholder', 'Manufacturer, model, profile or source, e.g. FSR14, NodOn, A5-20-01'))}">
-        <div id="catalog-results" class="mt-2"></div>
-        <div id="catalog-detail" class="mt-3"></div>
-        <p class="small text-muted mt-2">${escapeHtml(t('help.find_missing', 'Not listed? Use the guide below. Each device shows who confirmed it or where its data comes from; report on GitHub or in the forum how yours went.'))}</p>
-
-        <h6 class="mt-4"><i class="bi bi-upc-scan"></i> ${escapeHtml(t('help.where_id', 'Where is the ID?'))}</h6>
+        </details>
+        <details class="teach-details mt-3">
+            <summary><i class="bi bi-upc-scan"></i> ${escapeHtml(t('help.where_id', 'Where is the ID?'))}</summary>
         <div class="teach-figs">
             ${_fig('label', t('help.fig_label', 'On the label of the device or its packaging, often next to a QR code. The label often names the profile too.'))}
             ${_fig('telegrams', t('help.fig_telegrams', 'Press a button on the device: it appears on the Dashboard as an unknown sender with its ID. Works for anything that sends.'))}
             ${_fig('din14', t('help.fig_din14', 'Eltako Series 14 on a FAM14 has no printed radio ID: PCT14 shows the ID of every channel.'))}
         </div>
-
-        <h6 class="mt-4"><i class="bi bi-diagram-3"></i> ${escapeHtml(t('help.what_eep', 'What is the profile (EEP)?'))}</h6>
+        </details>
+        <details class="teach-details mt-3">
+            <summary><i class="bi bi-diagram-3"></i> ${escapeHtml(t('help.what_eep', 'What is the profile (EEP)?'))}</summary>
         <div class="teach-figs">
             ${_fig('eep', t('help.fig_eep', 'Three parts: RORG (telegram type), FUNC and TYPE. Enter them as hex, e.g. A5 02 05.'))}
-        </div>`;
+        </div>
+        </details>
+        <h6 class="mt-4"><i class="bi bi-search"></i> ${escapeHtml(t('help.find_title', 'Find your device'))}</h6>
+        <input type="search" class="form-control" id="catalog-search" oninput="renderCatalogResults()"
+               placeholder="${escapeHtml(t('help.find_placeholder', 'Manufacturer, model, profile or source, e.g. FSR14, NodOn, A5-20-01'))}">
+        <div id="catalog-results" class="mt-2"></div>
+        <div id="catalog-detail" class="mt-3"></div>
+        <p class="small text-muted mt-2">${escapeHtml(t('help.find_missing', 'Not listed? Use the guide above. Each device shows who confirmed it or where its data comes from; report on GitHub or in the forum how yours went.'))}</p>`;
 }
 
 function _renderAutoHelp() {
@@ -97,7 +100,7 @@ function _renderActuatorHelp() {
     const el = document.getElementById('teach-help-actuator');
     if (!el) return;
     el.innerHTML = `
-        <details class="teach-details mb-3" open>
+        <details class="teach-details mb-3">
             <summary><i class="bi bi-question-circle"></i> ${escapeHtml(t('help.act_how', 'How does this work?'))}</summary>
             <div class="teach-figs mt-2">
                 ${_fig('flow', t('help.fig_flow', 'The actuator stores the app\'s sender ID (gateway base ID + offset) while it is in learn mode. Use a different offset for each actuator.'))}
@@ -105,12 +108,12 @@ function _renderActuatorHelp() {
                 ${_fig('knob62', t('help.fig_knob62', 'Eltako 62 series: learn mode on, then the number of telegrams picks what is learned (FL62 3x, FJ62 4x).'))}
                 ${_fig('din14', t('help.fig_din14_act', 'Series 14: one device per channel, the address of each channel comes from PCT14.'))}
             </div>
-            <div class="alert alert-warning small mt-2 mb-2"><i class="bi bi-exclamation-triangle"></i>
-                ${escapeHtml(t('help.act_tips', 'Before you start: upper dial to LRN, not CLR (on CLR the actuator deletes every sensor it hears). In LRN it learns the next telegram it hears, any of them: pause automations that switch other Eltako devices. No state afterwards: switch the actuator\'s confirmation telegrams on, see its entry in the device list.'))}
-            </div>
             <p class="small mt-2 mb-0"><strong>${escapeHtml(t('teach_in.actuator_address', 'Actuator Address'))}:</strong>
             ${escapeHtml(t('help.act_address', 'the ID the actuator sends its state from. Switch it by hand once: its confirmation shows the ID on the Dashboard. Series 14: the channel\'s ID from PCT14. The teach-in itself works with any address; the address is what links its state to Home Assistant.'))}</p>
-        </details>`;
+        </details>
+        <div class="alert alert-warning small mb-3"><i class="bi bi-exclamation-triangle"></i>
+                ${escapeHtml(t('help.act_tips', 'Before you start: upper dial to LRN, not CLR (on CLR the actuator deletes every sensor it hears). In LRN it learns the next telegram it hears, any of them: pause automations that switch other Eltako devices. No state afterwards: switch the actuator\'s confirmation telegrams on, see its entry in the device list.'))}
+            </div>`;
 }
 
 function _renderManualHelp() {
@@ -178,7 +181,7 @@ function renderCatalogResults() {
     }
     out.innerHTML = '<div class="catalog-list">' + hits.map(d => `
         <button type="button" class="catalog-item${_catalogDevice && _catalogDevice.id === d.id ? ' active' : ''}" onclick="showCatalogDevice('${d.id}')">
-            <img src="${getApiUrl(`/static/img/teach/${d.art}.svg?v=${window.APP_ASSET_V || ''}`)}" alt="" loading="lazy">
+            <img src="${getApiUrl(`/static/img/teach/${d.art}.svg?v=${window.APP_ASSET_Q || ''}`)}" alt="" loading="lazy">
             <span><strong>${escapeHtml(d.name)}</strong><br>
             <small class="text-muted">${escapeHtml((d.models || []).join(', '))} · ${escapeHtml(d.eep)}</small></span>
         </button>`).join('') + '</div>';
@@ -262,8 +265,10 @@ function prefillDeviceForm(v) {
 function syncTeachGuide() {
     const guide = document.getElementById('teach-guide');
     if (!guide) return;
-    const busy = ['actuator-teach-in-panel', 'teach-in-status']
-        .some(id => document.getElementById(id)?.style.display === 'block');
+    const busy = ['actuator-teach-in-panel', 'teach-in-status', 'recom-add-panel']
+        .some(id => document.getElementById(id)?.style.display === 'block')
+        // manual entry open below step 1
+        || !!document.getElementById('step-2')?.classList.contains('active');
     guide.style.display = busy ? 'none' : '';
 }
 

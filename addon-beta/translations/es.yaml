@@ -2,7 +2,20 @@
 configuration:
   serial_port:
     name: Puerto serie
-    description: "Puerto serie del transceptor USB EnOcean (p. ej., /dev/ttyUSB0)."
+    description: "Tu transceptor USB EnOcean. No es necesario si conectas por TCP (abajo), que tiene prioridad."
+  gateways:
+    name: "Pasarelas adicionales"
+    description: "M\u00e1s transceptores, p. ej. uno por planta en lugar de repetidores. Cada entrada tiene un nombre y un puerto serie o una direcci\u00f3n TCP. Los actuadores siempre se controlan a trav\u00e9s de la pasarela con la que se emparejaron."
+    fields:
+      name:
+        name: "Nombre"
+        description: "Se muestra en la app, p. ej. Planta alta."
+      serial_port:
+        name: "Puerto serie"
+        description: "Transceptor USB. Dejar vac\u00edo para TCP."
+      tcp_port:
+        name: "Puerto TCP"
+        description: "tcp:host:puerto de una pasarela de red. Tiene prioridad sobre el puerto serie."
   log_level:
     name: Nivel de registro
     description: "Nivel de detalle de los registros de la aplicaci\u00F3n."
@@ -16,12 +29,22 @@ configuration:
   mqtt:
     name: Configuraci\u00F3n MQTT
     description: "Configuraci\u00F3n del broker MQTT para la integraci\u00F3n con Home Assistant."
-  mqtt.discovery_prefix:
-    name: Prefijo de descubrimiento
-    description: "Prefijo de topic MQTT para el descubrimiento autom\u00E1tico de Home Assistant (normalmente 'homeassistant')."
-  mqtt.prefix:
-    name: Prefijo de topic
-    description: "Prefijo de topic MQTT para dispositivos EnOcean (p. ej., 'enocean' crea topics como enocean/dispositivo/state)."
-  mqtt.client_id:
-    name: ID de cliente
-    description: Identificador de cliente MQTT para este complemento.
+    fields:
+      host:
+        name: "Host del broker"
+        description: "Dejar vac\u00edo para usar el broker MQTT de Home Assistant."
+      port:
+        name: "Puerto"
+      username:
+        name: "Usuario"
+      password:
+        name: "Contrase\u00f1a"
+      discovery_prefix:
+        name: Prefijo de descubrimiento
+        description: "Prefijo de topic MQTT para el descubrimiento autom\u00E1tico de Home Assistant (normalmente 'homeassistant')."
+      prefix:
+        name: Prefijo de topic
+        description: "Prefijo de topic MQTT para dispositivos EnOcean (p. ej., 'enocean' crea topics como enocean/dispositivo/state)."
+      client_id:
+        name: ID de cliente
+        description: Identificador de cliente MQTT para este complemento.

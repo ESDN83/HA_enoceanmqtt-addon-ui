@@ -61,3 +61,4 @@ Rules:
 - [0054](0054-secure-ptm-switch-code.md) Secure PTM switches: translate the D2-03-00 code to RPS
 - [0055](0055-entities-for-unmapped-profiles.md) Entities for profiles that had none
 - [0056](0056-encrypted-sending.md) Encrypted sending
+- [0057](0057-multiple-gateways.md) Multiple gateways

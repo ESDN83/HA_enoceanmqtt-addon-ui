@@ -1962,8 +1962,8 @@ class MappingManager:
             return entity_name, module_name
         return None, None
 
-    def get_gateway_diagnostic_configs(self, mqtt_prefix: str,
-                                      sw_version: str = None) -> List[Dict[str, Any]]:
+    def get_gateway_diagnostic_configs(self, mqtt_prefix: str, sw_version: str = None,
+                                      extra_gateways=()) -> List[Dict[str, Any]]:
         """Discovery configs for the add-on's own gateway device.
 
         Two groups, both read from one state topic:
@@ -1999,7 +1999,7 @@ class MappingManager:
             "payload_not_available": "offline",
         }]
 
-        def base(name: str, suffix: str, component: str) -> Dict[str, Any]:
+        def base(name: str, suffix: str, component: str, device=device_info) -> Dict[str, Any]:
             uid = f"enocean_gateway_{suffix}"
             return {
                 "component": component,
@@ -2016,7 +2016,7 @@ class MappingManager:
                     # entities after ticking the box would be a second gate for
                     # the same decision.
                     "enabled_by_default": True,
-                    "device": device_info,
+                    "device": device,
                     "availability": availability,
                 },
             }
@@ -2089,7 +2089,33 @@ class MappingManager:
             "icon": "mdi:timer-outline",
         })
 
-        return [connected, base_id, devices, last_telegram, busy, pending, duration]
+        configs = [connected, base_id, devices, last_telegram, busy, pending, duration]
+        # Gateway 2 and on (ADR-0057), (key, name): a device of their own,
+        # linked to the app's. Gateway 1 keeps the ids above.
+        for key, name in extra_gateways:
+            dev = {"identifiers": [f"enocean_gateway_{key}"], "name": f"EnOcean Gateway {name}",
+                   "manufacturer": "EnOcean MQTT UI", "model": "Gateway",
+                   "via_device": "enocean_gateway"}
+            if sw_version:
+                dev["sw_version"] = sw_version
+            c = base("Transceiver connected", f"connected_{key}", "binary_sensor", dev)
+            c["config"].update({
+                "value_template": f"{{{{ 'ON' if value_json.get('gw_{key}_connected') else 'OFF' }}}}",
+                "device_class": "connectivity",
+            })
+            b = base("Transceiver base ID", f"base_id_{key}", "sensor", dev)
+            b["config"].update({
+                "value_template": f"{{{{ value_json.get('gw_{key}_base_id') or 'None' }}}}",
+                "icon": "mdi:identifier",
+            })
+            t = base("Last telegram received", f"last_telegram_{key}", "sensor", dev)
+            t["config"].update({
+                "value_template": f"{{{{ value_json.get('gw_{key}_last_telegram') or 'None' }}}}",
+                "device_class": "timestamp",
+                "icon": "mdi:radio-tower",
+            })
+            configs += [c, b, t]
+        return configs
 
     def _pilot_wire_configs(self, eep_id, device_address, device_sender, device_name,
                             mqtt_prefix, device_info, avail_config, pilot_mode=True,

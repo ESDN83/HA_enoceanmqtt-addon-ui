@@ -33,6 +33,7 @@ class DeviceCreate(BaseModel):
     room: Optional[str] = ""
     manufacturer: Optional[str] = ""
     model: Optional[str] = ""
+    gateway: Optional[str] = ""
     actuator_type: Optional[str] = ""  # "light", "switch", "cover", or ""
     invert: Optional[bool] = False  # cover: reverse Open/Close + position
     travel_time: Optional[int] = 0  # cover: full travel time in seconds, 0 = unknown
@@ -56,6 +57,7 @@ class DeviceUpdate(BaseModel):
     room: Optional[str] = None
     manufacturer: Optional[str] = None
     model: Optional[str] = None
+    gateway: Optional[str] = None
     actuator_type: Optional[str] = None
     invert: Optional[bool] = None
     travel_time: Optional[int] = None
@@ -134,6 +136,14 @@ async def _publish_discovery(device, mqtt_handler, mapping_manager, device_manag
     return configs
 
 
+def _addr_key(address) -> str:
+    """0x-prefixed, 8 upper-case hex digits, as SerialHandler.heard keys."""
+    try:
+        return f"0x{int(str(address).lower().replace('0x', ''), 16):08X}"
+    except ValueError:
+        return str(address)
+
+
 @router.get("")
 async def list_devices(request: Request, include: Optional[str] = None) -> List[Dict[str, Any]]:
     """Get all devices.
@@ -141,13 +151,16 @@ async def list_devices(request: Request, include: Optional[str] = None) -> List[
     include=state adds what the device list sorts and shows by, read-only and
     prefixed with "_" so it can never be mistaken for configuration:
     _last_seen (last telegram, ISO time), _state (last reported state) and
-    _available (False once the availability watchdog marked it offline).
+    _available (False once the availability watchdog marked it offline),
+    with several gateways _heard: {gateway: [epoch, dBm]} of the last telegram
+    each gateway heard from it (ADR-0057).
     """
     device_manager = request.app.state.device_manager
     if not device_manager:
         raise HTTPException(status_code=500, detail="Device manager not initialized")
 
     devices = device_manager.get_all_devices()
+    serial_handler = getattr(request.app.state, "serial_handler", None)
     if include == "state":
         mqtt_handler = getattr(request.app.state, "mqtt_handler", None)
         availability = getattr(request.app.state, "device_availability", None) or {}
@@ -156,6 +169,8 @@ async def list_devices(request: Request, include: Optional[str] = None) -> List[
             d["_last_seen"] = last.get("last_seen")
             d["_state"] = last.get("state")
             d["_available"] = availability.get(d["name"], True)
+            if serial_handler and serial_handler.peers:
+                d["_heard"] = serial_handler.heard.get(_addr_key(d.get("address")), {})
     return devices
 
 
@@ -188,7 +203,11 @@ async def get_device(name: str, request: Request) -> Dict[str, Any]:
     if not device:
         raise HTTPException(status_code=404, detail=f"Device '{name}' not found")
 
-    return device.to_dict()
+    d = device.to_dict()
+    serial_handler = getattr(request.app.state, "serial_handler", None)
+    if serial_handler and serial_handler.peers:
+        d["_heard"] = serial_handler.heard.get(_addr_key(d.get("address")), {})
+    return d
 
 
 def _refuse_identity_clash(device_manager, candidate, exclude: str = ""):
@@ -230,6 +249,7 @@ async def create_device(device: DeviceCreate, request: Request) -> Dict[str, Any
         room=device.room or "",
         manufacturer=device.manufacturer or "",
         model=(device.model or "").strip(),
+        gateway=(device.gateway or "").strip(),
         actuator_type=_role_for(device.rorg, device.func, device.type, device.actuator_type),
         invert=bool(device.invert),
         travel_time=max(0, int(device.travel_time or 0)),
@@ -292,6 +312,8 @@ async def update_device(name: str, update: DeviceUpdate, request: Request) -> Di
         update_data["manufacturer"] = update.manufacturer
     if update.model is not None:
         update_data["model"] = update.model.strip()
+    if update.gateway is not None:
+        update_data["gateway"] = update.gateway.strip()
     if update.actuator_type is not None:
         update_data["actuator_type"] = update.actuator_type
     eep_parts = (update_data.get("rorg", device.rorg), update_data.get("func", device.func),

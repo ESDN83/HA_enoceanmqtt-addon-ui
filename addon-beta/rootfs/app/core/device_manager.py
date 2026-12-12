@@ -55,6 +55,10 @@ class Device:
     # Hardware type, e.g. FUD14. Shown as the model in Home Assistant; empty
     # shows the profile there, as before. See ADR-0045.
     model: str = ""
+    # Gateway name to send through when the sender ID lies in no gateway's
+    # Base ID range (a chip ID, a gateway never connected); "" = gateway 1.
+    # A sender in a range always goes through that gateway (ADR-0057).
+    gateway: str = ""
 
     @property
     def eep_id(self) -> str:
@@ -92,7 +96,8 @@ class Device:
             press_time=int(data.get("press_time", 0) or 0),
             channel=int(data.get("channel", 0) or 0),
             availability_timeout=int(data.get("availability_timeout", 0) or 0),
-            model=data.get("model", "") or ""
+            model=data.get("model", "") or "",
+            gateway=data.get("gateway", "") or ""
         )
 
 
