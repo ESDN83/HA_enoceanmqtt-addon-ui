@@ -1,5 +1,34 @@
 # Changelog
 
+## [1.8.8] - 2026-12-13
+
+16 more devices in the Add Device help, a device search that covers every
+field, and a fix for ventilation temperatures. Four beta builds.
+
+### Added
+
+- **16 more devices in the Add Device help**: Eltako FTKE-rw, FFKB/FTKB,
+  FTFB, FFG7B, FFTE-rw, FT55-wg, FT4F-wg, Tipp-Funk TF-2ZT and FR62; PEHA
+  Easyclick wall transmitters and the one-channel receiver; MACO mTronic and
+  eTronic; NodOn PIR-2-1-01 and SIN-2-1-01; a generic double rocker wall
+  switch. 11 of them were tested by PioTek with the PioTek EnOcean
+  Multigateway; the catalog names the source of each entry. Contribution by
+  PioTek (Marco Pniok), PR #82.
+
+### Changed
+
+- **Device search in Add Device covers every field**: source, notes,
+  teach-in steps and aliases count too. Several words must all match
+  ("eltako fr62"), and dashes or spaces inside a word are ignored ("d20112"
+  finds D2-01-12).
+- **lxml 6.2.1** (security fixes in the XML parser) and **uvicorn 0.55.0**.
+  Dependabot PRs #79 and #80.
+
+### Fixed
+
+- **D2-50 ventilation units showed -64 °C** for an outdoor or supply air
+  temperature the unit has no sensor for. They show unknown now.
+
 ## [1.8.7] - 2026-11-29
 
 QR code pairing for OPUS BRiDGE actuators, secure (encrypted) devices,

@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.8.8] - 2026-12-13
+
+Promoted to stable: 1.8.8-beta1 to beta4, see below. The next beta starts
+at 1.8.9-beta1.
+
 ## [1.8.8-beta4] - 2026-12-05 (beta channel)
 
 ### Changed

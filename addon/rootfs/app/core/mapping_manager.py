@@ -1397,9 +1397,11 @@ def _guard(field, expr=None):
     return f"{{{{ {expr} if value_json.{field} is defined else None }}}}"
 
 
-def _vent_temp(name):
+def _vent_temp(field, name):
+    # -64 °C is raw 0: the unit has no such sensor, shown as unknown
     return {"component": "sensor", "name": name, "device_class": "temperature",
-            "unit_of_measurement": "°C", "state_class": "measurement"}
+            "unit_of_measurement": "°C", "state_class": "measurement",
+            "value_template": _guard(field, f"(value_json.{field} if value_json.{field} > -64 else None)")}
 
 
 def _vent_flag(name, device_class=None, diagnostic=True):
@@ -1414,12 +1416,10 @@ def _vent_flag(name, device_class=None, diagnostic=True):
 _VENT_FIELDS = {
     "OMS": {"component": "sensor", "name": "Operation Mode", "icon": "mdi:fan",
             "value_template": _guard("OMS", "value_json.OMS_text")},
-    "OUTT": _vent_temp("Outdoor Air Temperature"),
-    "SPLYT": _vent_temp("Supply Air Temperature"),
-    # -64 is raw 0: the unit has no such sensor
-    "INT": dict(_vent_temp("Indoor Air Temperature"), value_template=_guard("INT", "(value_json.INT if value_json.INT > -64 else None)")),
-    # -64 is raw 0: the unit has no such sensor
-    "EXHT": dict(_vent_temp("Exhaust Air Temperature"), value_template=_guard("EXHT", "(value_json.EXHT if value_json.EXHT > -64 else None)")),
+    "OUTT": _vent_temp("OUTT", "Outdoor Air Temperature"),
+    "SPLYT": _vent_temp("SPLYT", "Supply Air Temperature"),
+    "INT": _vent_temp("INT", "Indoor Air Temperature"),
+    "EXHT": _vent_temp("EXHT", "Exhaust Air Temperature"),
     "SPLYFF": {"component": "sensor", "name": "Supply Air Flow", "unit_of_measurement": "m³/h",
                "device_class": "volume_flow_rate", "state_class": "measurement"},
     "EXHFF": {"component": "sensor", "name": "Exhaust Air Flow", "unit_of_measurement": "m³/h",

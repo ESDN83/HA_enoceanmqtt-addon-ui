@@ -59,10 +59,10 @@ function _renderGuide() {
 
         <h6 class="mt-4"><i class="bi bi-search"></i> ${escapeHtml(t('help.find_title', 'Find your device'))}</h6>
         <input type="search" class="form-control" id="catalog-search" oninput="renderCatalogResults()"
-               placeholder="${escapeHtml(t('help.find_placeholder', 'Manufacturer, model or profile, e.g. FSR14, NodOn, A5-20-01'))}">
+               placeholder="${escapeHtml(t('help.find_placeholder', 'Manufacturer, model, profile or source, e.g. FSR14, NodOn, A5-20-01'))}">
         <div id="catalog-results" class="mt-2"></div>
         <div id="catalog-detail" class="mt-3"></div>
-        <p class="small text-muted mt-2">${escapeHtml(t('help.find_missing', 'Not listed? Use the guide below. Every device listed here was set up successfully by a user or in tests; tell us on GitHub or in the forum how yours went.'))}</p>
+        <p class="small text-muted mt-2">${escapeHtml(t('help.find_missing', 'Not listed? Use the guide below. Each device shows who confirmed it or where its data comes from; report on GitHub or in the forum how yours went.'))}</p>
 
         <h6 class="mt-4"><i class="bi bi-upc-scan"></i> ${escapeHtml(t('help.where_id', 'Where is the ID?'))}</h6>
         <div class="teach-figs">
@@ -144,13 +144,34 @@ async function _loadCatalog() {
     return _deviceCatalog;
 }
 
+function _catalogText(d) {
+    if (!d._search) {
+        const parts = [];
+        const walk = v => {
+            if (typeof v === 'string') parts.push(v);
+            else if (Array.isArray(v)) v.forEach(walk);
+            else if (v && typeof v === 'object') Object.values(v).forEach(walk);
+        };
+        walk(d);
+        Object.defineProperty(d, '_search', { value: parts.join(' ').toLowerCase() });
+    }
+    return d._search;
+}
+
 function renderCatalogResults() {
     const out = document.getElementById('catalog-results');
     if (!out) return;
     const q = (document.getElementById('catalog-search')?.value || '').trim().toLowerCase();
     const list = _deviceCatalog || [];
-    const hits = q ? list.filter(d => [d.name, d.manufacturer, d.category, d.eep, ...(d.models || [])]
-                                .join(' ').toLowerCase().includes(q)) : list;
+    // Every field counts (source, notes, teach steps, aliases ...), and every
+    // word must match somewhere, so "eltako fr62" and "piotek" both find.
+    // Dashes and spaces are ignored inside a word: "d20112" finds D2-01-12.
+    const words = q.split(/\s+/).filter(Boolean);
+    const flat = s => s.replace(/[\s-]+/g, '');
+    const hits = words.length ? list.filter(d => {
+        const text = _catalogText(d);
+        return words.every(w => text.includes(w) || flat(text).includes(flat(w)));
+    }) : list;
     if (!hits.length) {
         out.innerHTML = `<div class="small text-muted">${escapeHtml(t('help.find_none', 'No match. Use the guide below.'))}</div>`;
         return;

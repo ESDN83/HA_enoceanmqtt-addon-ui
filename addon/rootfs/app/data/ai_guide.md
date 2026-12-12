@@ -24,8 +24,9 @@ add-on APIs (e.g. ha-mcp `ha_manage_addon` in proxy mode), use the slug from
 the add-on list (`..._enocean-mqtt-ui`, beta `..._enocean-mqtt-ui-beta`):
 
 - `GET /api/ai/guide` this guide
-- `GET /api/help/devices` verified devices: profile, which way to add them,
-  teach-in steps, where the ID is, pitfalls. Check it first for the user's
+- `GET /api/help/devices` known devices: profile, which way to add them,
+  teach-in steps, where the ID is, pitfalls, and `source` (who confirmed it
+  or where the data comes from). Check it first for the user's
   device
 - `GET /openapi.json` every endpoint with its fields
 - `GET /health` MQTT and transceiver connected, device and profile count
@@ -257,6 +258,9 @@ configs are cleared, unless a remaining device publishes the same unique ID.
   paired with. *Ventilation Mode* (off, level 1-4, automatic, on demand,
   supply air only, exhaust air only) and *Request Status*; all other values
   as sensors, from the basic and the extended status.
+- A temperature sent as -64 °C (raw 0, the unit has no such sensor) is
+  unknown in HA, for all four: outdoor, supply, indoor, exhaust (since
+  1.8.8-beta1; before, outdoor and supply showed -64 °C).
 
 ### Profiles with entities since 1.8.7 (not confirmed on hardware)
 - A5-04-04, A5-06-02, A5-09-0C, A5-10-03/05/10/12, A5-12-00, A5-13-01 to 06,
