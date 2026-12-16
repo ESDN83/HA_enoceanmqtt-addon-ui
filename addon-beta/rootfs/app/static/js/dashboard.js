@@ -6,69 +6,47 @@
 // hides transport/meta fields. Falls back to the raw hex data.
 const TELEGRAM_META_FIELDS = new Set(['sender_id', 'rssi', 'last_seen', 'raw', '_last_update', '_restored']);
 
+// A gateway counts as working when it is connected and its transceiver
+// answered with a Base ID. Connected without one: something listens on that
+// address, but it is no transceiver (ADR-0057).
+function gatewayState(g) { return !g.connected ? 'bad' : g.base_id ? 'ok' : 'warn'; }
+function stateIcon(s) {
+    const icon = { ok: 'check-circle-fill', warn: 'exclamation-triangle-fill', bad: 'x-circle-fill' }[s];
+    return `<i class="bi bi-${icon} u-${s}" aria-hidden="true"></i>`;
+}
+function stateWord(s) {
+    return { ok: t('status.connected', 'Connected'), warn: t('status.no_answer', 'No answer'),
+             bad: t('status.disconnected', 'Disconnected') }[s];
+}
+
+// Connection state in the sidebar and, summed up, in the phone bar.
+function renderConnections(data) {
+    const gws = data.enocean.gateways || [];
+    const links = gws.length > 1
+        ? gws.map(g => [g.name, gatewayState(g)])
+        : [['EnOcean', data.enocean.connected ? 'ok' : 'bad']];
+    const mqtt = data.mqtt.connected ? 'ok' : 'bad';
+    document.getElementById('conn-list').innerHTML = [['MQTT', mqtt], ...links].map(([n, s]) =>
+        `<div class="u-r">${stateIcon(s)}<span class="text-truncate">${escapeHtml(n)}</span><small class="text-muted">${escapeHtml(stateWord(s))}</small></div>`).join('');
+    const up = links.filter(l => l[1] === 'ok').length;
+    const worst = mqtt === 'bad' || !up ? 'bad' : up < links.length ? 'warn' : 'ok';
+    const top = document.getElementById('top-conn');
+    top.innerHTML = stateIcon(worst) + (links.length > 1 ? `<span>${up}/${links.length}</span>` : '');
+    top.setAttribute('aria-label', `MQTT ${stateWord(mqtt)}, EnOcean ${up}/${links.length}`);
+}
+
 async function loadStatus() {
     try {
         const response = await fetch(getApiUrl('/api/system/status'));
         const data = await response.json();
         noteServerVersion(data.version);
 
-        // Update MQTT status
-        const mqttBadge = document.getElementById('mqtt-status');
-        const mqttConn = document.getElementById('mqtt-connection');
-        const mqttCard = document.getElementById('card-mqtt');
-        if (data.mqtt.connected) {
-            mqttBadge.className = 'badge bg-success me-2';
-            mqttBadge.innerHTML = '<i class="bi bi-wifi"></i> MQTT';
-            mqttConn.className = 'badge bg-success';
-            mqttConn.textContent = t('status.connected', 'Connected');
-            mqttCard.classList.add('connected');
-            mqttCard.classList.remove('disconnected');
-        } else {
-            mqttBadge.className = 'badge bg-danger me-2';
-            mqttBadge.innerHTML = '<i class="bi bi-wifi-off"></i> MQTT';
-            mqttConn.className = 'badge bg-danger';
-            mqttConn.textContent = t('status.disconnected', 'Disconnected');
-            mqttCard.classList.add('disconnected');
-            mqttCard.classList.remove('connected');
-        }
-        document.getElementById('mqtt-host').textContent = data.mqtt.host || t('status.not_configured', 'Not configured');
-
-        // Update EnOcean status
-        const enoceanBadge = document.getElementById('enocean-status');
-        const enoceanConn = document.getElementById('enocean-connection');
-        const enoceanCard = document.getElementById('card-enocean');
-        if (data.enocean.connected) {
-            enoceanBadge.className = 'badge bg-success';
-            enoceanBadge.innerHTML = '<i class="bi bi-usb-symbol"></i> EnOcean';
-            enoceanConn.className = 'badge bg-success';
-            enoceanConn.textContent = t('status.connected', 'Connected');
-            enoceanCard.classList.add('connected');
-            enoceanCard.classList.remove('disconnected');
-        } else {
-            enoceanBadge.className = 'badge bg-danger';
-            enoceanBadge.innerHTML = '<i class="bi bi-usb-symbol"></i> EnOcean';
-            enoceanConn.className = 'badge bg-danger';
-            enoceanConn.textContent = t('status.disconnected', 'Disconnected');
-            enoceanCard.classList.add('disconnected');
-            enoceanCard.classList.remove('connected');
-        }
-        const gws = data.enocean.gateways || [];
-        const portEl = document.getElementById('enocean-port');
-        if (gws.length > 1) {
-            // Several gateways (ADR-0057): one line each, the badge counts the connected ones
-            // Connected but no Base ID: something answers there, but no transceiver
-            const ok = g => g.connected && g.base_id;
-            portEl.innerHTML = gws.map(g => `<div style="font-size: .95rem"><i class="bi bi-circle-fill ${ok(g) ? 'text-success' : g.connected ? 'text-warning' : 'text-danger'}" style="font-size: .6em"></i> ${escapeHtml(g.name)}<div class="text-muted text-truncate" style="font-size: .75rem" title="${escapeHtml(g.port)}">${escapeHtml(g.port)}${g.connected && !g.base_id ? ' · ' + escapeHtml(t('status.no_base_id', 'no transceiver answer')) : ''}</div></div>`).join('');
-            const up = gws.filter(ok).length;
-            enoceanConn.className = 'badge ' + (up === gws.length ? 'bg-success' : up ? 'bg-warning text-dark' : 'bg-danger');
-            enoceanConn.textContent = `${up}/${gws.length} ` + t('status.connected', 'Connected');
-        } else {
-            portEl.textContent = data.enocean.port || t('status.not_configured', 'Not configured');
-        }
+        renderConnections(data);
+        renderDashboardStatus(data);
 
         // Update counts
-        document.getElementById('device-count').textContent = data.devices.count;
-        document.getElementById('profile-count').textContent = data.profiles.count;
+        document.getElementById('nav-device-count').textContent = data.devices.count;
+        document.getElementById('nav-profile-count').textContent = data.profiles.count;
 
     } catch (error) {
         console.error('Failed to load status:', error);

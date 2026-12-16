@@ -81,6 +81,7 @@
             window.APP_ASSET_V = '{{ version }}';
             window.APP_ASSET_Q = '{{ asset_tag }}';
             document.write('<link rel="stylesheet" href="' + base + '/static/css/app.css' + v + '">');
+            document.write('<link rel="stylesheet" href="' + base + '/static/css/ui.css' + v + '">');
             ['core', 'theme', 'i18n', 'nav', 'dashboard', 'devices', 'teachin', 'teachhelp', 'mappings', 'settings'].forEach(function(name) {
                 document.write('<script src="' + base + '/static/js/' + name + '.js' + v + '"><\/script>');
             });
@@ -88,72 +89,32 @@
     </script>
 </head>
 <body>
-    <!-- Top Navbar -->
-    <nav class="navbar navbar-dark fixed-top" style="background-color: var(--bg-navbar);">
-        <div class="container-fluid">
-            <!-- Mobile menu toggle button -->
-            <button class="navbar-toggler d-md-none me-2" type="button" onclick="toggleSidebar()" aria-label="Menu">
-                <i class="bi bi-list"></i>
-            </button>
-            <a class="navbar-brand" href="#">
-                <i class="bi bi-broadcast-pin"></i> EnOcean MQTT UI
-            </a>
-            <div class="d-flex align-items-center">
-                <span id="mqtt-status" class="badge bg-danger me-2">
-                    <i class="bi bi-wifi-off"></i> MQTT
-                </span>
-                <span id="enocean-status" class="badge bg-danger">
-                    <i class="bi bi-usb-symbol"></i> EnOcean
-                </span>
-            </div>
-        </div>
-    </nav>
-
-    <!-- Mobile sidebar backdrop -->
+    <!-- Sidebar: menu on top, connection state at the bottom -->
     <div class="sidebar-backdrop" id="sidebar-backdrop" onclick="toggleSidebar()"></div>
+    <div class="sidebar" id="sidebar">
+        <div class="u-brand">EnOcean MQTT UI</div>
+        <nav class="u-nav" aria-label="Menu">
+            <a href="#" data-page="dashboard"><i class="bi bi-speedometer2"></i> <span data-i18n="nav.dashboard">Dashboard</span></a>
+            <a href="#" data-page="devices"><i class="bi bi-cpu"></i> <span data-i18n="nav.devices">Devices</span><span class="u-n" id="nav-device-count"></span></a>
+            <a href="#" data-page="profiles"><i class="bi bi-file-earmark-code"></i> <span data-i18n="nav.profiles">EEP Profiles</span><span class="u-n" id="nav-profile-count"></span></a>
+            <a href="#" data-page="teach-in"><i class="bi bi-plus-circle"></i> <span data-i18n="nav.add_device">Add Device</span></a>
+            <a href="#" data-page="settings"><i class="bi bi-gear"></i> <span data-i18n="nav.settings">Settings</span></a>
+        </nav>
+        <div class="u-conn"><div id="conn-list" class="d-contents"></div><small class="text-muted">Version {{ version }}</small></div>
+    </div>
 
-    <!-- Sidebar -->
-    <nav class="sidebar" id="sidebar">
-        <div class="sidebar-sticky pt-4">
-            <ul class="nav flex-column">
-                <li class="nav-item">
-                    <a class="nav-link active" href="#" data-page="dashboard">
-                        <i class="bi bi-speedometer2"></i> <span data-i18n="nav.dashboard">Dashboard</span>
-                    </a>
-                </li>
-                <li class="nav-item">
-                    <a class="nav-link" href="#" data-page="devices">
-                        <i class="bi bi-cpu"></i> <span data-i18n="nav.devices">Devices</span>
-                    </a>
-                </li>
-                <li class="nav-item">
-                    <a class="nav-link" href="#" data-page="profiles">
-                        <i class="bi bi-file-earmark-code"></i> <span data-i18n="nav.profiles">EEP Profiles</span>
-                    </a>
-                </li>
-                <li class="nav-item">
-                    <a class="nav-link" href="#" data-page="teach-in">
-                        <i class="bi bi-plus-circle"></i> <span data-i18n="nav.add_device">Add Device</span>
-                    </a>
-                </li>
-                <li class="nav-item">
-                    <a class="nav-link" href="#" data-page="settings">
-                        <i class="bi bi-gear"></i> <span data-i18n="nav.settings">Settings</span>
-                    </a>
-                </li>
-            </ul>
-            <hr>
-            <div class="px-3">
-                <small class="text-muted">Version {{ version }}</small>
-            </div>
-        </div>
-    </nav>
+    <!-- Phone only: one bar with menu or back, title, connection state -->
+    <header class="u-topbar">
+        <button class="u-ib" type="button" id="top-lead" onclick="topLead()" aria-label="Menu"><i class="bi bi-list"></i></button>
+        <h1 id="top-title" data-i18n="nav.dashboard">Dashboard</h1>
+        <button class="u-cs" type="button" id="top-conn" onclick="toggleSidebar()"></button>
+    </header>
 
     <!-- Main Content -->
     <main class="main-content">
         <!-- Dashboard Page -->
-        <div id="page-dashboard" class="page-content">
-            <h2 class="mb-4" data-i18n="dashboard.title">Dashboard</h2>
+        <div id="page-dashboard" class="page-content u-page">
+            <h2 class="u-title" data-i18n="dashboard.title">Dashboard</h2>
 
             <div class="row mb-4">
                 <div class="col-6 col-xl-3">
@@ -251,9 +212,9 @@
         </div>
 
         <!-- Devices Page -->
-        <div id="page-devices" class="page-content" style="display: none;">
+        <div id="page-devices" class="page-content u-page" style="display: none;">
             <div class="d-flex justify-content-between align-items-center mb-4">
-                <h2 data-i18n="devices.title">Devices</h2>
+                <h2 class="u-title" data-i18n="devices.title">Devices</h2>
                 <button class="btn btn-primary" onclick="navigateTo('teach-in')">
                     <i class="bi bi-plus-circle"></i> <span data-i18n="nav.add_device">Add Device</span>
                 </button>
@@ -282,9 +243,9 @@
         </div>
 
         <!-- EEP Profiles Page -->
-        <div id="page-profiles" class="page-content" style="display: none;">
+        <div id="page-profiles" class="page-content u-page" style="display: none;">
             <div class="d-flex justify-content-between align-items-center mb-4">
-                <h2 data-i18n="profiles.title">EEP Profiles</h2>
+                <h2 class="u-title" data-i18n="profiles.title">EEP Profiles</h2>
                 <button class="btn btn-warning" data-bs-toggle="modal" data-bs-target="#customProfileModal">
                     <i class="bi bi-plus-circle"></i> Create Custom Profile
                 </button>
@@ -315,8 +276,8 @@
         </div>
 
         <!-- Teach-In / Add Device Page -->
-        <div id="page-teach-in" class="page-content" style="display: none;">
-            <h2 class="mb-4" data-i18n="teach_in.title">Add New Device</h2>
+        <div id="page-teach-in" class="page-content u-page" style="display: none;">
+            <h2 class="u-title" data-i18n="teach_in.title">Add New Device</h2>
 
             <div class="card">
                 <div class="card-body">
@@ -704,8 +665,8 @@
         </div>
 
         <!-- Settings Page -->
-        <div id="page-settings" class="page-content" style="display: none;">
-            <h2 class="mb-4" data-i18n="settings.title">Settings</h2>
+        <div id="page-settings" class="page-content u-page" style="display: none;">
+            <h2 class="u-title" data-i18n="settings.title">Settings</h2>
 
             <div class="row">
                 <div class="col-md-6">
