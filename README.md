@@ -114,7 +114,7 @@ Bits:    7 6 5 4 3 2 1 0  7 6 5 4 3 2 1 0  7 6 5 4 3 2 1 0  7 6 5 4 3 2 1 0
 Offset:  0 1 2 3 4 5 6 7  8 9 ...                             ... 29 30 31
 ```
 
-So **offset 29** = DB0, bit 2. **Offset 0** = DB3, bit 7.
+So **offset 31** = DB0, bit 0. **Offset 0** = DB3, bit 7.
 
 ### Field Types
 
@@ -126,7 +126,9 @@ So **offset 29** = DB0, bit 2. **Offset 0** = DB3, bit 7.
 
 ### Example 1: Binary Alarm Sensor (Kessel Staufix A5-30-03)
 
-The Kessel Staufix backwater valve sends a single alarm bit. Telegram data `0100000D` means alarm active.
+The Kessel Staufix backwater valve sets DB0 bit 0 (offset 31) for as long as the alarm lasts. Recorded on a real device: `01000009` and `00000001` when the alarm starts, `0100000D` and `00000000` when it ends.
+
+> **Correction (2026-12-16):** this example used to say offset 29. That bit is only set in one telegram when the alarm **ends**, so Home Assistant showed no alarm while it was active. If you copied the example, change the offset of `AL` from 29 to 31 and test the alarm.
 
 **Telegram Fields (JSON):**
 ```json
@@ -134,7 +136,7 @@ The Kessel Staufix backwater valve sends a single alarm bit. Telegram data `0100
   {
     "shortcut": "AL",
     "description": "Alarm",
-    "offset": 29,
+    "offset": 31,
     "size": 1,
     "type": "enum",
     "values": [
@@ -144,8 +146,6 @@ The Kessel Staufix backwater valve sends a single alarm bit. Telegram data `0100
   }
 ]
 ```
-
-<img width="1702" height="1702" alt="grafik" src="https://github.com/user-attachments/assets/d2c36df6-dab5-422f-870d-434a4333fe0e" />
 
 **HA Entity Mapping:**
 
