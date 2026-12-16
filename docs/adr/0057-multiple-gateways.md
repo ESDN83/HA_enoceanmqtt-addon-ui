@@ -37,6 +37,10 @@ throwaway add-on:
   options, never in the app UI.
 - **One `SerialHandler` per gateway**, each with its own read loop,
   reconnect, Base ID and transmit slot.
+- **Connecting never blocks the event loop** (1.8.9-beta2). A blocking TCP
+  connect to a gateway that was down held up every other gateway for seconds
+  on each retry. One connect at a time per gateway, so a retry and *Restart
+  services* cannot leave two read loops behind.
 - **Receive.** Every gateway feeds one shared processing step. The same
   telegram heard by several gateways is processed once: key sender, RORG and
   data (not the status byte, which carries the repeater count), window

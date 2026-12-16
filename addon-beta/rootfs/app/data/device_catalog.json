@@ -1022,6 +1022,34 @@
       ],
       "source": "Eltako FR62-230V manual 30100540-2 and FR62NP-230V manual 30100543-1 (learn mode, NO/NC by the number of taps, confirmation, block and unblock); the FL62 entry. Not tested on hardware",
       "art": "knob62"
+    },
+    {
+      "id": "kessel-staufix-control",
+      "name": "KESSEL Staufix Control backwater valve",
+      "manufacturer": "KESSEL",
+      "models": [
+        "Staufix Control",
+        "Staufix"
+      ],
+      "category": "Backwater valve alarm",
+      "method": "auto",
+      "eep": "A5-30-04",
+      "actuator_type": "",
+      "teach": [
+        "Click Start Teach-In.",
+        "Trigger the teach-in on the device as its manual describes. The app reads the ID and the profile A5-30-04.",
+        "Save the device, then trigger a test alarm and check that Input 0 turns on in Home Assistant."
+      ],
+      "id_where": "The teach-in fills it in.",
+      "notes": [
+        "Use A5-30-04 although the KESSEL manual names A5-30-03: the device announces A5-30-04 and its bits match that profile. With the standard A5-30-03 the alarm never shows.",
+        "Input 0 is the backwater alarm. It stays on for as long as the alarm lasts.",
+        "Input 1 is reported as battery low and Input 2 as moisture in the housing. Input 2 is also set for a moment when an alarm ends.",
+        "Set up with a custom profile A5-30-03 from the earlier README example (alarm at offset 29)? That misses the alarm: change the offset to 31.",
+        "In normal operation it only reports about once a day, or every 8 to 10 hours."
+      ],
+      "source": "Telegrams of the maintainer's own device (alarm start, alarm end, idle), 2026-12-16; teach-in telegram C0206880, battery and moisture bits from GitHub issue #85; KESSEL Staufix manual p. 23, 29, 30",
+      "art": "sensor"
     }
   ]
 }

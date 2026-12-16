@@ -333,6 +333,7 @@ class SerialHandler:
         # finds the counter moved on knows a newer one has taken over and
         # stops, so a stale one can never keep reading. See _stop_reader.
         self._reader_generation: int = 0
+        self._connect_lock = asyncio.Lock()
         if primary is not None:
             for attr in _SHARED:
                 self.__dict__.pop(attr, None)
@@ -408,21 +409,24 @@ class SerialHandler:
         through a reconnect: whatever was reading is stopped first. See
         _stop_reader for why that matters.
         """
-        await self._stop_reader()
-        await self._close_transport()
         try:
-            if self.is_tcp:
-                await self._connect_tcp()
-            else:
-                await self._connect_serial()
+            # One at a time: a retry and "restart services" meeting in the
+            # middle of a TCP connect would each start a read loop (#41).
+            async with self._connect_lock:
+                await self._stop_reader()
+                await self._close_transport()
+                if self.is_tcp:
+                    await self._connect_tcp()
+                else:
+                    await self._connect_serial()
 
-            self._connected = True
-            self._running = True
+                self._connected = True
+                self._running = True
 
-            # Start async read loop (uses run_in_executor for blocking serial reads)
-            self._read_task = asyncio.create_task(
-                self._read_loop(self._reader_generation)
-            )
+                # Start async read loop (uses run_in_executor for blocking serial reads)
+                self._read_task = asyncio.create_task(
+                    self._read_loop(self._reader_generation)
+                )
 
             logger.info(f"Connected to EnOcean transceiver at {self.port}")
 
@@ -472,9 +476,15 @@ class SerialHandler:
         # sat there logging "still waiting for data" while no transport existed
         # and nothing ever retried, until someone hit Restart services (#42).
         sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-        sock.settimeout(5.0)
+        sock.setblocking(False)
         try:
-            sock.connect((host, port))
+            # Not sock.connect(): that blocks the event loop, so one gateway
+            # that is down froze every other one for seconds on each retry.
+            try:
+                await asyncio.wait_for(
+                    asyncio.get_running_loop().sock_connect(sock, (host, port)), 5.0)
+            except asyncio.TimeoutError:
+                raise TimeoutError("timed out") from None
             sock.settimeout(1.0)
 
             sock.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
@@ -486,7 +496,7 @@ class SerialHandler:
                         sock.setsockopt(socket.IPPROTO_TCP, opt, value)
                     except OSError as e:
                         logger.debug(f"Could not set {name}={value}: {e}")
-        except Exception:
+        except BaseException:  # cancellation too
             sock.close()
             raise
 

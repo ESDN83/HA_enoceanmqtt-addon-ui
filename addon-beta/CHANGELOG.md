@@ -1,5 +1,27 @@
 # Changelog
 
+## [1.8.9-beta2] - 2026-12-16 (beta channel)
+
+### Added
+
+- **KESSEL Staufix Control in the device list** (#85): profile A5-30-04, the
+  one the device announces. Input 0 is the backwater alarm. Thanks to
+  Bobby12982 for the report.
+
+### Fixed
+
+- **An additional gateway that is down froze the whole app** for about 3
+  seconds (up to 5) on every connection attempt, so commands through the
+  other gateways were late or timed out. Connecting no longer blocks.
+- **The Staufix example in the README missed the alarm:** it read a bit that
+  is only set when the alarm ends. If you use a custom profile A5-30-03 from
+  that example, change the offset of `AL` from 29 to 31 and test the alarm.
+  Backups made before that still contain the old offset.
+
+### Changed
+
+- **fastapi 0.166.0** (was 0.165.2). Dependabot PR #84.
+
 ## [1.8.9-beta1] - 2026-12-13 (beta channel)
 
 ### Added

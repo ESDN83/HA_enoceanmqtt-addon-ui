@@ -14,7 +14,7 @@ all from within Home Assistant.
 - **Visual Device Wizard**: Add, edit and remove EnOcean devices through a web UI
 - **Teach-In Mode**: Automatic device detection when pressing the learn button
 - **96+ EEP Profiles**: Built-in EnOcean Equipment Profile browser
-- **Custom Profiles**: Create profiles for non-standard devices (e.g., Kessel Staufix)
+- **Custom Profiles**: Create profiles for non-standard devices
 - **EEP.xml Upload**: Upload your own EEP.xml profile database or use the bundled one
 - **MQTT Discovery**: Devices appear automatically in Home Assistant
 - **Live Telegram Monitor**: Debug incoming EnOcean telegrams in real-time
