@@ -85,10 +85,10 @@ async function renderDashboardStatus(data) {
             const via = multi ? dashDevicesVia(actuators, l.name) : { count: actuators.length, text: '' };
             const cut = via.count ? t('dashboard.note_cut', 'Commands to {devices} do not arrive.').replace('{devices}', via.text || t('dashboard.all_actuators', 'all actuators'))
                 : t('dashboard.note_no_cut', 'Telegrams from here are missing.');
-            notes.push(dashNote('bad', multi ? t('dashboard.note_gw_down', 'Gateway {name} is offline').replace('{name}', l.name) : t('dashboard.note_enocean_down', 'EnOcean gateway is offline'),
+            notes.push(dashNote('bad', multi ? t('dashboard.note_gw_down', '{name} is offline').replace('{name}', l.name) : t('dashboard.note_enocean_down', 'EnOcean gateway is offline'),
                 cut + ' ' + t('dashboard.retrying', 'The connection is retried continuously.')));
         } else if (l.state === 'warn') {
-            notes.push(dashNote('warn', multi ? t('dashboard.note_gw_silent', 'Gateway {name} does not answer').replace('{name}', l.name) : t('dashboard.note_enocean_silent', 'EnOcean gateway does not answer'),
+            notes.push(dashNote('warn', multi ? t('dashboard.note_gw_silent', '{name} does not answer').replace('{name}', l.name) : t('dashboard.note_enocean_silent', 'EnOcean gateway does not answer'),
                 t('dashboard.note_silent_text', 'The connection is up, but no transceiver answers. Check the address in the app options.')));
         }
     }
