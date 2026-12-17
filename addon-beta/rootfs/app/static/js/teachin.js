@@ -544,6 +544,14 @@ function resetTeachInPage() {
     document.getElementById('teach-found').innerHTML = '';
     // Editing shows this help folded, whatever the last visit left open
     document.querySelector('#teach-help-manual details')?.removeAttribute('open');
+    // A device picked on an earlier visit would put its profile on the next actuator
+    _catalogDevice = null;
+    const search = document.getElementById('catalog-search');  // built by initTeachHelp on the first visit
+    if (search) {
+        search.value = '';
+        document.getElementById('catalog-detail').innerHTML = '';
+    }
+    renderCatalogResults();
     initTeachHelp();
     loadTeachGateways();
     // Reset wizard to step 1

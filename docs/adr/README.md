@@ -62,3 +62,4 @@ Rules:
 - [0055](0055-entities-for-unmapped-profiles.md) Entities for profiles that had none
 - [0056](0056-encrypted-sending.md) Encrypted sending
 - [0057](0057-multiple-gateways.md) Multiple gateways
+- [0058](0058-new-ui.md): New UI on design tokens, still buildless

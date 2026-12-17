@@ -403,6 +403,7 @@ async function openMappingEditor(eepId) {
                     suggested_display_precision: config.suggested_display_precision,
                     value_template: config.value_template
                 });
+                _keepRowExtras(container.lastElementChild, config);
             }
         } else {
             emptyMsg.style.display = '';
@@ -485,6 +486,7 @@ function toggleInlineMappingMode() {
                             suggested_display_precision: config.suggested_display_precision,
                             value_template: config.value_template
                         });
+                        _keepRowExtras(container.lastElementChild, config);
                     }
                     document.getElementById('inline-mapping-empty').style.display = 'none';
                 }
@@ -549,6 +551,7 @@ function toggleHaMappingMode() {
                             suggested_display_precision: config.suggested_display_precision,
                             value_template: config.value_template
                         });
+                        _keepRowExtras(container.lastElementChild, config);
                     }
                     document.getElementById('ha-mapping-empty').style.display = 'none';
                 }
@@ -733,6 +736,18 @@ function onInlineComponentChange(select) {
     const dcSelect = row.querySelector('[data-field="device_class"]');
     dcSelect.innerHTML = getDeviceClassOptions(select.value, '');
 }
+// A mapping may carry any MQTT discovery key (payload_on, options, ...). The rows
+// only have inputs for some: keep the rest on the row, or saving would drop it.
+const _ROW_KEYS = ['component', 'name', 'device_class', 'icon', 'unit_of_measurement', 'state_class',
+    'entity_category', 'expire_after', 'force_update', 'suggested_display_precision', 'value_template'];
+function _keepRowExtras(row, config) {
+    if (!row) return;
+    row._extra = Object.fromEntries(Object.entries(config).filter(([k]) => !_ROW_KEYS.includes(k)));
+    ['component', 'device_class', 'state_class', 'entity_category'].forEach(k => {
+        const sel = row.querySelector(`[data-field="${k}"]`);
+        if (sel && config[k] && sel.value !== String(config[k])) sel.add(new Option(config[k], config[k], true, true));
+    });
+}
 function collectInlineMapping() {
     const rows = document.querySelectorAll('.inline-mapping-row');
     if (rows.length === 0) return {};
@@ -766,7 +781,7 @@ function collectInlineMapping() {
         const valTpl = row.querySelector('[data-field="value_template"]')?.value?.trim() || '';
         if (valTpl) entry.value_template = valTpl;
 
-        mapping[shortcut] = entry;
+        mapping[shortcut] = {...row._extra, ...entry};
     });
     if (!valid) return undefined;
     return mapping;
@@ -1162,7 +1177,7 @@ function collectHaMapping() {
         const valTpl = row.querySelector('[data-field="value_template"]')?.value?.trim() || '';
         if (valTpl) entry.value_template = valTpl;
 
-        mapping[shortcut] = entry;
+        mapping[shortcut] = {...row._extra, ...entry};
     });
 
     if (!valid) return undefined; // signal validation error
@@ -1196,6 +1211,7 @@ function populateHaMapping(haMapping) {
                 value_template: config.value_template
             }
         );
+        _keepRowExtras(container.lastElementChild, config);
     }
 }
 async function saveCustomProfile() {
