@@ -2,11 +2,61 @@
 EEP API - EnOcean Equipment Profile operations
 """
 
+import logging
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
 from typing import Optional, List, Dict, Any
 
 router = APIRouter()
+log = logging.getLogger(__name__)
+
+
+def _eep_devices(request, eep_id: str) -> list:
+    dm = getattr(request.app.state, "device_manager", None)
+    if not dm:
+        return []
+    return [d for d in dm.devices.values() if (d.eep_id or "").upper() == eep_id.upper()]
+
+
+def _discovery_snapshot(request, *eep_ids: str) -> dict:
+    """unique_id -> component of the entities the devices on these EEPs have now."""
+    from api.devices import _build_discovery_configs
+    st = request.app.state
+    snap = {}
+    if not (getattr(st, "mqtt_handler", None) and getattr(st, "mapping_manager", None)):
+        return snap
+    for eep_id in eep_ids:
+        for d in _eep_devices(request, eep_id):
+            try:
+                for c in _build_discovery_configs(d, st.mqtt_handler, st.mapping_manager, st.device_manager):
+                    snap[c["unique_id"]] = c["component"]
+            except Exception as e:
+                log.error(f"Discovery snapshot failed for {d.name}: {e}")
+    return snap
+
+
+async def _republish_eep_devices(request, before: dict, *eep_ids: str) -> None:
+    """Re-publish discovery for every device on these EEPs and retract entities
+    the new profile no longer makes. Never raises: saving must not fail on MQTT."""
+    from api.devices import _build_discovery_configs
+    st = request.app.state
+    if not (getattr(st, "mqtt_handler", None) and getattr(st, "mapping_manager", None)):
+        return
+    try:
+        now = set()
+        for eep_id in eep_ids:
+            for d in _eep_devices(request, eep_id):
+                # Not _publish_discovery: it also reports the device available,
+                # which a profile change says nothing about.
+                for c in _build_discovery_configs(d, st.mqtt_handler, st.mapping_manager, st.device_manager):
+                    await st.mqtt_handler.publish_discovery_config(
+                        component=c["component"], unique_id=c["unique_id"], config=c["config"])
+                    now.add(c["unique_id"])
+        for uid, comp in before.items():
+            if uid not in now:
+                await st.mqtt_handler.remove_discovery_config(component=comp, unique_id=uid)
+    except Exception as e:
+        log.error(f"Failed to re-publish discovery after profile change: {e}")
 
 
 class CustomProfileCreate(BaseModel):
@@ -125,6 +175,11 @@ async def get_profile(eep_id: str, request: Request) -> Dict[str, Any]:
         else:
             result["has_mapping_override"] = False
 
+    # The entities a device gets when the profile has no mapping of its own
+    mapping_manager = getattr(request.app.state, "mapping_manager", None)
+    if mapping_manager:
+        result["default_mapping"] = mapping_manager.get_mapping(profile.eep_id)
+
     return result
 
 
@@ -161,6 +216,7 @@ async def save_profile_mapping(eep_id: str, request: Request) -> Dict[str, Any]:
         raise HTTPException(status_code=404, detail=f"Profile '{eep_id}' not found")
 
     body = await request.json()
+    before = _discovery_snapshot(request, eep_id)
 
     # For custom profiles, save directly into the profile
     if profile.is_custom:
@@ -174,6 +230,7 @@ async def save_profile_mapping(eep_id: str, request: Request) -> Dict[str, Any]:
         success = await eep_manager.save_custom_profile(profile_data, ha_mapping=body)
         if not success:
             raise HTTPException(status_code=500, detail="Failed to save")
+        await _republish_eep_devices(request, before, eep_id)
         return {"status": "saved", "is_override": False}
 
     # For standard profiles, save as an override
@@ -181,6 +238,7 @@ async def save_profile_mapping(eep_id: str, request: Request) -> Dict[str, Any]:
     if not success:
         raise HTTPException(status_code=500, detail="Failed to save mapping override")
 
+    await _republish_eep_devices(request, before, eep_id)
     return {"status": "saved", "is_override": True}
 
 
@@ -195,6 +253,7 @@ async def delete_profile_mapping(eep_id: str, request: Request) -> Dict[str, Any
     if not profile:
         raise HTTPException(status_code=404, detail=f"Profile '{eep_id}' not found")
 
+    before = _discovery_snapshot(request, eep_id)
     if profile.is_custom:
         # For custom profiles, clear the ha_mapping
         profile_data = {
@@ -205,12 +264,14 @@ async def delete_profile_mapping(eep_id: str, request: Request) -> Dict[str, Any
             "fields": profile.fields,
         }
         await eep_manager.save_custom_profile(profile_data, ha_mapping={})
+        await _republish_eep_devices(request, before, eep_id)
         return {"status": "cleared"}
 
     success = await eep_manager.delete_mapping_override(eep_id)
     if not success:
         raise HTTPException(status_code=404, detail="No mapping override found")
 
+    await _republish_eep_devices(request, before, eep_id)
     return {"status": "deleted"}
 
 
@@ -235,6 +296,8 @@ async def create_custom_profile(profile: CustomProfileCreate, request: Request) 
         "fields": profile.fields
     }
 
+    eep_id = f"{profile_data['rorg']}-{profile_data['func']}-{profile_data['type']}"
+    before = _discovery_snapshot(request, eep_id)
     try:
         success = await eep_manager.save_custom_profile(profile_data, ha_mapping=profile.ha_mapping)
         if not success:
@@ -244,7 +307,7 @@ async def create_custom_profile(profile: CustomProfileCreate, request: Request) 
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to create custom profile: {str(e)}")
 
-    eep_id = f"{profile_data['rorg']}-{profile_data['func']}-{profile_data['type']}"
+    await _republish_eep_devices(request, before, eep_id)
     new_profile = eep_manager.get_profile(eep_id)
 
     return {"status": "created", "profile": new_profile.to_dict() if new_profile else profile_data}
@@ -272,9 +335,12 @@ async def update_custom_profile(eep_id: str, profile: CustomProfileCreate, reque
         "fields": profile.fields
     }
 
+    new_id = f"{profile_data['rorg']}-{profile_data['func']}-{profile_data['type']}"
+    before = _discovery_snapshot(request, eep_id, new_id)
     success = await eep_manager.save_custom_profile(profile_data, ha_mapping=profile.ha_mapping)
     if not success:
         raise HTTPException(status_code=500, detail="Failed to update custom profile")
+    await _republish_eep_devices(request, before, eep_id, new_id)
 
     updated = eep_manager.get_profile(eep_id)
     return {"status": "updated", "profile": updated.to_dict() if updated else profile_data}
@@ -295,9 +361,11 @@ async def delete_custom_profile(eep_id: str, request: Request) -> Dict[str, str]
     if not existing.is_custom:
         raise HTTPException(status_code=400, detail="Cannot delete built-in profile")
 
+    before = _discovery_snapshot(request, eep_id)
     result = await eep_manager.delete_custom_profile(eep_id)
     if not result:
         raise HTTPException(status_code=500, detail="Failed to delete custom profile")
+    await _republish_eep_devices(request, before, eep_id)
 
     return {"status": result}
 
@@ -308,8 +376,10 @@ async def restore_bundled_profile(eep_id: str, request: Request) -> Dict[str, st
     eep_manager = request.app.state.eep_manager
     if not eep_manager:
         raise HTTPException(status_code=500, detail="EEP manager not initialized")
+    before = _discovery_snapshot(request, eep_id)
     if not await eep_manager.restore_bundled_profile(eep_id):
         raise HTTPException(status_code=404, detail=f"No removed bundled profile '{eep_id}'")
+    await _republish_eep_devices(request, before, eep_id)
     return {"status": "restored"}
 
 

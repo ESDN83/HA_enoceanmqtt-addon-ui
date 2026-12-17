@@ -28,13 +28,40 @@ function teachGateway() {
     const sel = document.getElementById('add-gateway');
     return sel ? sel.value : '';
 }
+// The choice is kept in a hidden input (teachGateway reads it); the radios
+// show name, state and Base ID. A gateway that is not working cannot be picked.
 async function loadTeachGateways() {
     const gws = await loadGatewayList();
     const sel = document.getElementById('add-gateway');
-    const keep = sel.value;
-    sel.innerHTML = gws.map(g => `<option value="${escapeHtml(g.name)}">${escapeHtml(g.name)}</option>`).join('');
-    if (gws.some(g => g.name === keep)) sel.value = keep;
-    document.getElementById('add-gateway-row').style.display = gws.length > 1 ? '' : 'none';
+    const works = g => gatewayState(g) === 'ok';
+    const keepOk = gws.some(g => g.name === sel.value && works(g));
+    sel.value = keepOk ? sel.value : ((gws.find(works) || {}).name || '');
+    document.getElementById('add-gateway-opts').innerHTML = gws.map(g => {
+        const s = gatewayState(g), on = g.name === sel.value;
+        return `<label class="u-opt${on ? ' u-on' : ''}${s === 'ok' ? '' : ' u-off'}">
+            <input type="radio" name="add-gw" value="${escapeHtml(g.name)}"${on ? ' checked' : ''}${s === 'ok' ? '' : ' disabled'} onchange="setTeachGateway(this.value)">
+            <span><b>${escapeHtml(g.name)}</b><small class="u-mut">${escapeHtml(stateWord(s))}${g.base_id ? ` <span class="u-mono">${escapeHtml(g.base_id)}</span>` : ''}</small></span></label>`;
+    }).join('');
+    syncTeachGuide();
+}
+function setTeachGateway(name) {
+    document.getElementById('add-gateway').value = name;
+    document.querySelectorAll('#add-gateway-opts .u-opt').forEach(l =>
+        l.classList.toggle('u-on', l.querySelector('input').value === name));
+    addGatewayChanged();
+}
+// Back to the start page: closes every way and the form, drops what was typed.
+function teachHome() {
+    cancelTeachIn();
+    hideRecomAdd();
+    document.getElementById('actuator-teach-in-panel').style.display = 'none';
+    resetWizard();
+}
+// From the found-device page: teach it in again through the gateway that hears it best.
+function teachRelearn(name) {
+    teachHome();
+    if (name) setTeachGateway(name);
+    startTeachIn();
 }
 function addGatewayChanged() {
     // A running automatic teach-in answers through the gateway chosen at its start
@@ -43,7 +70,7 @@ function addGatewayChanged() {
     if (document.getElementById('step-1').classList.contains('active') &&
         document.getElementById('step-2').classList.contains('active')) {
         presetDeviceGateway();
-        if (document.querySelector('[name="sender_id"]').value.trim()) deviceGatewayChanged();
+        if (document.querySelector('#device-form [name="sender_id"]').value.trim()) deviceGatewayChanged();
     }
     if (document.getElementById('actuator-teach-in-panel').style.display !== 'none') readBaseId();
 }
@@ -298,10 +325,13 @@ function startTeachIn() {
     // Start 60-second countdown
     let remaining = 60;
     const countdownEl = document.getElementById('teach-in-countdown');
-    countdownEl.textContent = `(${remaining}s)`;
+    countdownEl.textContent = `${remaining} s`;
+    const via = document.getElementById('teach-in-via');
+    via.textContent = multiGateway()
+        ? t('teach.wait_via', 'All gateways listen, the answer goes through {name}.').replace('{name}', teachGateway()) : '';
     const timer = setInterval(() => {
         remaining--;
-        countdownEl.textContent = `(${remaining}s)`;
+        countdownEl.textContent = `${remaining} s`;
         if (remaining <= 0) {
             // Stop THIS interval no matter what the shared handle points
             // at, so it can never keep firing.
@@ -376,6 +406,8 @@ function offerSecondChannel(saved) {
             const steps = document.querySelectorAll('.wizard-step');
             steps.forEach(s => s.classList.remove('active'));
             steps[1]?.classList.add('active');
+            _teachFound = false;
+            syncTeachGuide();
             const form = document.getElementById('device-form');
             const set = (name, value) => {
                 const el = form.querySelector(`[name="${name}"]`);
@@ -403,9 +435,36 @@ function offerSecondChannel(saved) {
         }
     );
 }
+// The result card above the form: what the teach-in found and, with several
+// gateways, who heard it and how well (only what the data holds).
+function renderFoundCard(d) {
+    const el = document.getElementById('teach-found');
+    if (!el) return;
+    const eep = [d.rorg, d.func, d.type].filter(Boolean).join('-');
+    const multi = multiGateway();
+    const heard = multi ? heardList({ _heard: d._heard || d.heard || (d.gateway ? { [d.gateway]: [0, d.dbm] } : {}) }) : [];
+    const chosen = teachGateway();
+    const best = heard.length ? heard[0][0] : null;
+    const row = (k, v) => `<dt>${escapeHtml(k)}</dt><dd>${v}</dd>`;
+    const relearn = multi && d.response_sender && best && chosen && best !== chosen;
+    el.innerHTML = `<div class="u-pad u-col" style="padding-top: 16px;">
+        <dl class="u-dl">
+            ${row(t('help.profile', 'Profile'), `<span class="u-mono">${escapeHtml(eep)}</span>`)}
+            ${row(t('teach.found_addr', 'Address'), `<span class="u-mono">${escapeHtml(d.sender_id || '')}</span>`)}
+            ${heard.length ? row(t('teach.found_heard', 'Heard by'), `<span class="u-bar" style="gap: 6px 20px;">${heard.map(([n, , dbm]) =>
+                `<span class="u-sig"><i class="bi bi-reception-4" aria-hidden="true"></i><span>${escapeHtml(n)}</span><span class="u-num u-mut">${escapeHtml(_dbmText(dbm))}</span></span>`).join('')}</span>`) : ''}
+            ${multi && d.response_sender && chosen ? row(t('teach.found_via', 'Taught in through'), escapeHtml(chosen)) : ''}
+        </dl>
+        ${relearn ? `<div class="u-note"><i class="bi bi-exclamation-triangle" aria-hidden="true"></i><div class="u-b">
+            <p class="m-0">${escapeHtml(t('teach.found_relearn_note', '{best} hears the device better than {name}. If it does not react later, teach it in again through {best}.').replaceAll('{best}', best).replaceAll('{name}', chosen))}</p>
+            <div class="u-bar"><button type="button" class="u-btn" data-gw="${escapeHtml(best)}" onclick="teachRelearn(this.dataset.gw)">${escapeHtml(t('teach.found_relearn', 'Teach in again through {best}').replaceAll('{best}', best))}</button></div>
+        </div></div>` : ''}
+    </div>`;
+}
 function applyTeachInData(d) {
+    renderFoundCard(d);
     const set = (name, value, detected) => {
-        const el = document.querySelector(`[name="${name}"]`);
+        const el = document.querySelector(`#device-form [name="${name}"]`);
         if (!el) return;
         el.value = value ?? '';
         markDetected(el, detected && value != null && value !== '');
@@ -419,7 +478,7 @@ function applyTeachInData(d) {
     toggleChannelField(d.rorg, d.func);
 
     // Channel: 2-channel modules report which output to drive.
-    const chField = document.querySelector('[name="channel"]');
+    const chField = document.querySelector('#device-form [name="channel"]');
     if (chField) {
         const ch = (d.channel !== undefined && d.channel !== null) ? d.channel : 0;
         chField.value = ch;
@@ -427,7 +486,7 @@ function applyTeachInData(d) {
     }
 
     // Role derived from the EEP (not carried over from a previous run).
-    const roleField = document.querySelector('[name="actuator_type"]');
+    const roleField = document.querySelector('#device-form [name="actuator_type"]');
     if (roleField) {
         const role = roleFromEep(d.rorg, d.func);
         roleField.value = role;
@@ -438,7 +497,7 @@ function applyTeachInData(d) {
     // UTE and a valve's 4BS teach-in bind a specific Sender ID, the device
     // must use exactly it.
     if ((d.teach_method === 'UTE' || d.teach_method === '4BS') && d.response_sender) {
-        const senderField = document.querySelector('[name="sender_id"]');
+        const senderField = document.querySelector('#device-form [name="sender_id"]');
         if (senderField) {
             senderField.value = d.response_sender;
             markDetected(senderField, true);
@@ -448,6 +507,7 @@ function applyTeachInData(d) {
 }
 function finalizeTeachIn(channels, gateway) {
     cancelTeachIn();
+    _teachFound = true;
     wizardNext();
     // With several gateways: which one heard it (ADR-0057)
     showToast(t('teach_in.detected', 'Device detected!') +
@@ -480,12 +540,17 @@ function resetTeachInPage() {
     cancelTeachIn();
     hideRecomAdd();
     document.getElementById('actuator-teach-in-panel').style.display = 'none';
+    _teachFound = false;
+    document.getElementById('teach-found').innerHTML = '';
+    // Editing shows this help folded, whatever the last visit left open
+    document.querySelector('#teach-help-manual details')?.removeAttribute('open');
     initTeachHelp();
     loadTeachGateways();
     // Reset wizard to step 1
     document.querySelectorAll('.wizard-step').forEach((step, i) => {
         step.classList.toggle('active', i === 0);
     });
+    syncTeachGuide();
 }
 // Mark a field as auto-detected so it's obvious which values came from
 // the telegram and which were typed by hand (#23).
@@ -513,6 +578,7 @@ function showManualEntry() {
     // Below step 1, not instead of it: the gateway choice and the other
     // ways stay in view (ADR-0057)
     const form = document.getElementById('step-2');
+    _teachFound = false;
     form.classList.add('active');
     syncTeachGuide();
     form.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -543,6 +609,7 @@ function wizardNext() {
         steps.forEach(step => step.classList.remove('active'));
         steps[currentIndex + 1].classList.add('active');
     }
+    syncTeachGuide();
 }
 function wizardBack() {
     const steps = document.querySelectorAll('.wizard-step');
@@ -561,6 +628,8 @@ function resetWizard() {
         step.classList.toggle('active', index === 0);
     });
     resetDeviceForm();
+    _teachFound = false;
+    syncTeachGuide();
 }
 
 // Add Device by QR code (Remote Commissioning, #67, ADR-0053). The label's

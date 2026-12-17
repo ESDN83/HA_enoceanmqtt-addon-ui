@@ -136,6 +136,30 @@ async def _publish_discovery(device, mqtt_handler, mapping_manager, device_manag
     return configs
 
 
+def _sensor_value(device, last, mapping_manager) -> Optional[str]:
+    """Last numeric sensor readings with unit ("22.1 °C · 45 %"), or None.
+
+    Only fields the profile mapping declares as a sensor with a unit; nothing
+    is guessed for other profiles.
+    """
+    if not mapping_manager or device.get("actuator_type"):
+        return None
+    eep = f"{device.get('rorg')}-{device.get('func')}-{device.get('type')}"
+    try:
+        mapping = mapping_manager.get_mapping(eep) or {}
+    except Exception:
+        return None
+    parts = []
+    for key, cfg in mapping.items():
+        if not isinstance(cfg, dict):
+            continue
+        unit = cfg.get("unit_of_measurement")
+        val = last.get(key)
+        if cfg.get("component") == "sensor" and unit and isinstance(val, (int, float)) and not isinstance(val, bool):
+            parts.append(f"{round(val, 1):g} {unit}")
+    return " · ".join(parts[:2]) or None
+
+
 def _addr_key(address) -> str:
     """0x-prefixed, 8 upper-case hex digits, as SerialHandler.heard keys."""
     try:
@@ -150,7 +174,7 @@ async def list_devices(request: Request, include: Optional[str] = None) -> List[
 
     include=state adds what the device list sorts and shows by, read-only and
     prefixed with "_" so it can never be mistaken for configuration:
-    _last_seen (last telegram, ISO time), _state (last reported state) and
+    _last_seen (last telegram, ISO time), _state (last reported state), _value (last sensor readings with unit) and
     _available (False once the availability watchdog marked it offline),
     with several gateways _heard: {gateway: [epoch, dBm]} of the last telegram
     each gateway heard from it (ADR-0057).
@@ -168,6 +192,7 @@ async def list_devices(request: Request, include: Optional[str] = None) -> List[
             last = (mqtt_handler.get_last_state(d["name"]) if mqtt_handler else None) or {}
             d["_last_seen"] = last.get("last_seen")
             d["_state"] = last.get("state")
+            d["_value"] = _sensor_value(d, last, getattr(request.app.state, "mapping_manager", None))
             d["_available"] = availability.get(d["name"], True)
             if serial_handler and serial_handler.peers:
                 d["_heard"] = serial_handler.heard.get(_addr_key(d.get("address")), {})

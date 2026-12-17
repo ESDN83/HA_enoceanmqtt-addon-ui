@@ -72,48 +72,24 @@ function renderBackupList(backups) {
     const container = document.getElementById('backup-list');
 
     if (backups.length === 0) {
-        container.innerHTML = `<p class="text-muted">${t('backup.no_backups', 'No backups yet. Click "Create Backup" to save your current configuration.')}</p>`;
+        setSettingsSum('acc-backup', '');
+        container.innerHTML = `<p class="u-mut">${t('backup.no_backups', 'No backups yet. Click "Create Backup" to save your current configuration.')}</p>`;
         return;
     }
 
-    container.innerHTML = `
-        <div class="table-responsive">
-            <table class="table table-sm table-hover mb-0">
-                <thead>
-                    <tr>
-                        <th>${t('backup.filename', 'Filename')}</th>
-                        <th>${t('backup.created', 'Created')}</th>
-                        <th>${t('backup.size', 'Size')}</th>
-                        <th>${t('backup.devices', 'Devices')}</th>
-                        <th>${t('backup.version', 'Version')}</th>
-                        <th class="text-end">${t('backup.actions', 'Actions')}</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    ${backups.map(b => `
-                        <tr>
-                            <td><code class="small">${b.filename}</code></td>
-                            <td><small>${new Date(b.created_at).toLocaleString()}</small></td>
-                            <td><small>${formatFileSize(b.size)}</small></td>
-                            <td><small>${b.devices}</small></td>
-                            <td><small>${b.version}</small></td>
-                            <td class="text-end text-nowrap">
-                                <button class="btn btn-sm btn-outline-primary me-1" onclick="downloadBackup('${b.filename}')" title="${t('backup.download', 'Download')}">
-                                    <i class="bi bi-download"></i>
-                                </button>
-                                <button class="btn btn-sm btn-outline-warning me-1" onclick="confirmRestoreBackup('${b.filename}')" title="${t('backup.restore', 'Restore')}">
-                                    <i class="bi bi-arrow-counterclockwise"></i>
-                                </button>
-                                <button class="btn btn-sm btn-outline-danger" onclick="confirmDeleteBackup('${b.filename}')" title="${t('backup.delete', 'Delete')}">
-                                    <i class="bi bi-trash"></i>
-                                </button>
-                            </td>
-                        </tr>
-                    `).join('')}
-                </tbody>
-            </table>
-        </div>
-    `;
+    const dateOf = b => new Date(b.created_at).toLocaleString();
+    setSettingsSum('acc-backup', t('settings.sum_backup_last', 'last {when}').replace('{when}', dateOf(backups[0])));
+    const btn = (cls, fn, f, icon, label) => `<button class="u-btn u-q ${cls}" type="button" onclick="${fn}('${escapeHtml(f)}')" title="${label}" aria-label="${label}"><i class="bi bi-${icon}"></i><span class="u-dt">${label}</span></button>`;
+    container.innerHTML = `<table class="u-t"><thead><tr>
+        <th scope="col" style="width:40%">${t('settings.on_this_system', 'On this system')}</th><th scope="col"><span class="visually-hidden">${t('backup.actions', 'Actions')}</span></th></tr></thead><tbody>
+        ${backups.map(b => `<tr>
+            <th scope="row">${escapeHtml(dateOf(b))}<br><small class="u-mut">${escapeHtml(String(b.devices))} ${t('backup.devices', 'Devices')}, ${escapeHtml(formatFileSize(b.size))}, ${t('backup.version', 'Version')} ${escapeHtml(String(b.version))}</small>
+                <br><small class="u-mut u-mono" style="overflow-wrap:anywhere">${escapeHtml(b.filename)}</small></th>
+            <td style="text-align:right"><span class="u-bar" style="justify-content:flex-end;gap:0;flex-wrap:nowrap">
+                ${btn('', 'downloadBackup', b.filename, 'download', t('backup.download', 'Download'))}
+                ${btn('', 'confirmRestoreBackup', b.filename, 'arrow-counterclockwise', t('backup.restore', 'Restore'))}
+                ${btn('u-del', 'confirmDeleteBackup', b.filename, 'trash', t('backup.delete', 'Delete'))}
+            </span></td></tr>`).join('')}</tbody></table>`;
 }
 async function createBackup() {
     try {
@@ -203,6 +179,7 @@ async function loadEepInfo() {
         document.getElementById('eep-profile-count').textContent = data.profile_count;
 
         document.getElementById('eep-delete-btn').style.display = data.user_file_exists ? '' : 'none';
+        setSettingsSum('acc-eep', `${sourceLabels[data.source] || data.source}, ${data.profile_count} ${t('dashboard.profiles', 'EEP Profiles')}`);
     } catch (error) {
         console.error('Failed to load EEP info:', error);
     }
@@ -590,15 +567,16 @@ async function loadBlueprints() {
         const data = await resp.json();
         const items = data.blueprints || [];
         card.style.display = items.length ? '' : 'none';
-        list.innerHTML = items.map(bp => {
+        const done = items.filter(bp => bp.installed).length;
+        setSettingsSum('blueprints-card', t('settings.sum_blueprints', '{n} available, {m} installed').replace('{n}', items.length).replace('{m}', done));
+        list.innerHTML = `<table class="u-t"><tbody>${items.map(bp => {
             const devices = escapeHtml(bp.devices.join(', '));
             const action = bp.installed
-                ? `<span class="badge bg-success">${t('blueprint.installed', 'Installed')}</span>`
-                : `<button class="btn btn-sm btn-primary" onclick="installBlueprint('${escapeHtml(bp.id)}', this)" ${data.ha_reachable ? '' : 'disabled'}>${t('blueprint.install', 'Install')}</button>`;
-            return `<div class="d-flex justify-content-between align-items-center border-bottom py-2">
-                <div><strong>${escapeHtml(bp.name)}</strong><br><small class="text-muted">${t('blueprint.for', 'For')}: ${devices}</small></div>
-                <div>${action}</div></div>`;
-        }).join('');
+                ? `<span class="u-tag">${t('blueprint.installed', 'Installed')}</span>`
+                : `<button class="u-btn u-q" type="button" onclick="installBlueprint('${escapeHtml(bp.id)}', this)" ${data.ha_reachable ? '' : 'disabled'}>${t('blueprint.install', 'Install')}</button>`;
+            return `<tr><th scope="row">${escapeHtml(bp.name)}<br><small class="u-mut">${t('blueprint.for', 'For')}: ${devices}</small></th>
+                <td style="text-align:right">${action}</td></tr>`;
+        }).join('')}</tbody></table>`;
     } catch (e) {
         card.style.display = 'none';
     }
@@ -615,4 +593,36 @@ async function installBlueprint(id, btn) {
         showToast(t('blueprint.failed', 'Blueprint not installed') + ': ' + e.message, 'danger');
     }
     loadBlueprints();
+}
+
+
+// Short info on the right of an accordion row, filled from real data.
+function setSettingsSum(id, text) {
+    const el = document.getElementById(id + '-sum');
+    if (el) el.textContent = text;
+}
+
+// Called with every status poll: MQTT and gateway rows, read-only (gateways live in the app options).
+async function renderSettingsStatus(data) {
+    initSettingsSums();
+    const mqtt = data.mqtt.connected ? 'ok' : 'bad';
+    setSettingsSum('acc-mqtt', `${data.mqtt.host || ''}, ${stateWord(mqtt).toLowerCase()}`);
+    if (_gatewayList === null) await loadGatewayList();
+    const acc = document.getElementById('acc-gateways');
+    acc.style.display = multiGateway() ? '' : 'none';
+    if (!multiGateway()) return;
+    const gws = data.enocean.gateways || [];
+    setSettingsSum('acc-gateways', t('dashboard.n_of_m_ready', '{n} of {m} ready')
+        .replace('{n}', gws.filter(g => gatewayState(g) === 'ok').length).replace('{m}', gws.length));
+    document.getElementById('settings-gateways').innerHTML = `<table class="u-t"><tbody>${gws.map(g => {
+        const st = gatewayState(g);
+        return `<tr><th scope="row" style="width:50%">${escapeHtml(g.name)}<br><small class="u-mut u-mono" style="overflow-wrap:anywhere">${escapeHtml(String(g.port))}</small></th>
+            <td><span class="u-st">${stateIcon(st)}<span>${escapeHtml(stateWord(st))}</span></span></td></tr>`;
+    }).join('')}</tbody></table>`;
+}
+
+// Static one-liners of the rows that carry no data
+function initSettingsSums() {
+    setSettingsSum('acc-restart', t('settings.sum_restart', 'Reconnect gateways and MQTT'));
+    setSettingsSum('acc-legacy', t('settings.sum_legacy', 'From EnOcean MQTT Slim or ChristopheHD'));
 }

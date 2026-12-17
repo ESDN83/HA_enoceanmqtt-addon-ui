@@ -116,332 +116,382 @@
         <div id="page-dashboard" class="page-content u-page">
             <h2 class="u-title" data-i18n="dashboard.title">Dashboard</h2>
 
-            <div class="row mb-4">
-                <div class="col-6 col-xl-3">
-                    <div class="card status-card" id="card-mqtt">
-                        <div class="card-body">
-                            <h6 class="card-subtitle mb-2 text-muted" data-i18n="dashboard.mqtt_broker">MQTT Broker</h6>
-                            <h4 class="card-title" id="mqtt-host">-</h4>
-                            <span class="badge bg-secondary" id="mqtt-connection" data-i18n="status.checking">Checking...</span>
-                        </div>
-                    </div>
-                </div>
-                <div class="col-6 col-xl-3">
-                    <div class="card status-card" id="card-enocean">
-                        <div class="card-body">
-                            <h6 class="card-subtitle mb-2 text-muted" data-i18n="dashboard.enocean_gateway">EnOcean Gateway</h6>
-                            <h4 class="card-title" id="enocean-port">-</h4>
-                            <span class="badge bg-secondary" id="enocean-connection" data-i18n="status.checking">Checking...</span>
-                        </div>
-                    </div>
-                </div>
-                <div class="col-6 col-xl-3">
-                    <div class="card status-card connected">
-                        <div class="card-body">
-                            <h6 class="card-subtitle mb-2 text-muted" data-i18n="dashboard.devices">Devices</h6>
-                            <h4 class="card-title" id="device-count">0</h4>
-                            <span class="badge bg-success" data-i18n="dashboard.configured">Configured</span>
-                        </div>
-                    </div>
-                </div>
-                <div class="col-6 col-xl-3">
-                    <div class="card status-card connected">
-                        <div class="card-body">
-                            <h6 class="card-subtitle mb-2 text-muted" data-i18n="dashboard.profiles">EEP Profiles</h6>
-                            <h4 class="card-title" id="profile-count">0</h4>
-                            <span class="badge bg-success" data-i18n="dashboard.loaded">Loaded</span>
-                        </div>
-                    </div>
-                </div>
-            </div>
+            <div id="dash-notes" class="d-flex flex-column gap-3"></div>
 
-            <div class="row">
-                <div class="col-12 col-xl-6">
-                    <div class="card">
-                        <div class="card-header">
-                            <i class="bi bi-lightning"></i> <span data-i18n="dashboard.quick_actions">Quick Actions</span>
-                        </div>
-                        <div class="card-body">
-                            <button class="btn btn-primary me-2" onclick="navigateTo('teach-in')">
-                                <i class="bi bi-plus-circle"></i> <span data-i18n="dashboard.add_device">Add Device</span>
-                            </button>
-                            <button class="btn btn-outline-primary me-2" onclick="navigateTo('profiles')">
-                                <i class="bi bi-file-earmark-code"></i> <span data-i18n="dashboard.browse_profiles">Browse Profiles</span>
-                            </button>
-                            <button class="btn btn-outline-secondary" onclick="exportConfig()">
-                                <i class="bi bi-download"></i> <span data-i18n="dashboard.export_config">Export Config</span>
-                            </button>
-                        </div>
-                    </div>
-                </div>
-                <div class="col-12 col-xl-6">
-                    <div class="card">
-                        <div class="card-header d-flex justify-content-between align-items-center">
-                            <span><i class="bi bi-clock-history"></i> <span data-i18n="dashboard.recent_telegrams">Recent Telegrams</span></span>
-                            <div>
-                                <button class="btn btn-sm btn-outline-danger me-1" onclick="clearTelegrams()" title="Clear all">
-                                    <i class="bi bi-trash"></i>
-                                </button>
-                                <button class="btn btn-sm btn-outline-secondary" onclick="loadRecentTelegrams()" title="Refresh">
-                                    <i class="bi bi-arrow-clockwise"></i>
-                                </button>
-                            </div>
-                        </div>
-                        <div class="card-body" id="recent-activity" style="max-height: 300px; overflow-y: auto;">
-                            <p class="text-muted" data-i18n="common.loading">Loading...</p>
-                        </div>
-                    </div>
-                </div>
-            </div>
+            <section class="u-card">
+                <header>
+                    <h3 class="h5 m-0" data-i18n="dashboard.connections">Connections</h3>
+                    <small class="u-mut" id="dash-conn-sum"></small>
+                </header>
+                <div id="dash-conn"><p class="u-mut u-pad" data-i18n="status.checking">Checking...</p></div>
+            </section>
 
-            <div class="row mt-4">
-                <div class="col-12">
-                    <div class="card">
-                        <div class="card-header d-flex justify-content-between align-items-center">
-                            <span><i class="bi bi-question-circle"></i> <span data-i18n="dashboard.unknown_devices">Unknown Devices</span></span>
-                            <small class="text-muted" data-i18n="dashboard.unknown_devices_desc">Devices sending telegrams but not yet configured</small>
-                        </div>
-                        <div class="card-body">
-                            <div id="unknown-devices-list">
-                                <p class="text-muted" data-i18n="dashboard.no_unknown">No unknown devices detected</p>
-                            </div>
-                        </div>
+            <section class="u-card">
+                <header>
+                    <h3 class="h5 m-0" data-i18n="dashboard.numbers">At a glance</h3>
+                    <span class="u-sp"></span>
+                    <div class="u-bar">
+                        <button class="u-btn u-pri" type="button" onclick="navigateTo('teach-in')"><i class="bi bi-plus-circle"></i> <span data-i18n="dashboard.add_device">Add Device</span></button>
+                        <button class="u-btn" type="button" onclick="navigateTo('profiles')"><i class="bi bi-file-earmark-code"></i> <span data-i18n="dashboard.browse_profiles">Browse Profiles</span></button>
+                        <button class="u-btn" type="button" onclick="exportConfig()"><i class="bi bi-download"></i> <span data-i18n="dashboard.export_config">Export Config</span></button>
                     </div>
+                </header>
+                <div class="u-pad">
+                    <dl class="u-dl">
+                        <dt data-i18n="dashboard.devices">Devices</dt><dd id="device-count">0</dd>
+                        <dt data-i18n="dashboard.profiles">EEP Profiles</dt><dd id="profile-count">0</dd>
+                    </dl>
                 </div>
-            </div>
+            </section>
+
+            <section class="u-card">
+                <header>
+                    <h3 class="h5 m-0" data-i18n="dashboard.recent_telegrams">Recent Telegrams</h3>
+                    <span class="u-sp"></span>
+                    <button class="u-btn u-q" type="button" onclick="loadRecentTelegrams()" title="Refresh" aria-label="Refresh"><i class="bi bi-arrow-clockwise"></i></button>
+                    <button class="u-btn u-q" type="button" onclick="clearTelegrams()" data-i18n="dashboard.clear">Clear</button>
+                </header>
+                <div id="recent-activity"><p class="u-mut u-pad" data-i18n="common.loading">Loading...</p></div>
+            </section>
+
+            <section class="u-card">
+                <header>
+                    <h3 class="h5 m-0" data-i18n="dashboard.unknown_devices">Unknown Devices</h3>
+                    <small class="u-mut" data-i18n="dashboard.unknown_devices_desc">Devices sending telegrams but not yet configured</small>
+                </header>
+                <div id="unknown-devices-list"><p class="u-mut u-pad" data-i18n="dashboard.no_unknown">No unknown devices detected</p></div>
+            </section>
         </div>
 
         <!-- Devices Page -->
         <div id="page-devices" class="page-content u-page" style="display: none;">
-            <div class="d-flex justify-content-between align-items-center mb-4">
-                <h2 class="u-title" data-i18n="devices.title">Devices</h2>
-                <button class="btn btn-primary" onclick="navigateTo('teach-in')">
-                    <i class="bi bi-plus-circle"></i> <span data-i18n="nav.add_device">Add Device</span>
-                </button>
-            </div>
-
-            <!-- Search, sort and view for the device list. Sort and view are
-                 remembered per browser; display only (#54). -->
-            <div class="d-flex flex-wrap gap-2 mb-3 align-items-center">
-                <input type="text" class="form-control flex-grow-1 device-search" id="device-search" placeholder="Search devices..." data-i18n-placeholder="devices.search_placeholder">
-                <select class="form-select w-auto" id="device-sort" aria-label="Sort" onchange="setDeviceSort(this.value)">
-                    <option value="name" data-i18n="devices.sort_name">Name A-Z</option>
-                    <option value="name_desc" data-i18n="devices.sort_name_desc">Name Z-A</option>
-                    <option value="last_seen" data-i18n="devices.sort_last_seen">Last seen</option>
-                    <option value="status" data-i18n="devices.sort_status">Status (offline first)</option>
-                    <option value="room" data-i18n="devices.sort_room">Room</option>
-                </select>
-                <div class="btn-group" role="group">
-                    <button type="button" class="btn btn-outline-primary" id="device-view-cards" onclick="setDeviceView('cards')" title="Cards" data-i18n-title="devices.view_cards"><i class="bi bi-grid-3x2-gap"></i></button>
-                    <button type="button" class="btn btn-outline-primary" id="device-view-list" onclick="setDeviceView('list')" title="List" data-i18n-title="devices.view_list"><i class="bi bi-list-ul"></i></button>
+            <!-- List: search, filter and sort are display only. The sort is
+                 remembered per browser (#54). -->
+            <div id="devices-list-view" class="u-page">
+                <div class="u-bar">
+                    <h2 class="u-title" data-i18n="devices.title">Devices</h2>
+                    <span class="flex-grow-1"></span>
+                    <button class="u-btn u-pri" type="button" onclick="navigateTo('teach-in')">
+                        <i class="bi bi-plus-circle"></i> <span data-i18n="nav.add_device">Add Device</span>
+                    </button>
                 </div>
+
+                <div class="u-bar u-flt">
+                    <input type="search" class="u-in u-grow device-search" id="device-search" placeholder="Search devices..." data-i18n-placeholder="devices.search_placeholder">
+                    <button type="button" class="u-chip" id="device-problems" aria-pressed="false" onclick="toggleDeviceProblems()"><span data-i18n="devices.problems">Problems</span> <span id="device-problems-count"></span></button>
+                    <select class="u-in" id="device-gateway-filter" aria-label="Gateway" style="display: none; width: auto;" onchange="setDeviceGatewayFilter(this.value)"></select>
+                    <select class="u-in" id="device-sort" aria-label="Sort" style="width: auto;" onchange="setDeviceSort(this.value)">
+                        <option value="name" data-i18n="devices.sort_name">Name A-Z</option>
+                        <option value="name_desc" data-i18n="devices.sort_name_desc">Name Z-A</option>
+                        <option value="last_seen" data-i18n="devices.sort_last_seen">Last seen</option>
+                        <option value="status" data-i18n="devices.sort_status">Status (offline first)</option>
+                        <option value="room" data-i18n="devices.sort_room">Room</option>
+                    </select>
+                </div>
+
+                <section id="device-list" class="u-card" style="overflow: hidden;">
+                    <!-- Devices will be loaded here -->
+                </section>
             </div>
 
-            <div id="device-list" class="row">
-                <!-- Devices will be loaded here -->
-            </div>
+            <!-- Details of one device, filled by showDeviceDetail -->
+            <div id="device-detail" class="u-page" style="display: none;"></div>
         </div>
 
         <!-- EEP Profiles Page -->
         <div id="page-profiles" class="page-content u-page" style="display: none;">
-            <div class="d-flex justify-content-between align-items-center mb-4">
-                <h2 class="u-title" data-i18n="profiles.title">EEP Profiles</h2>
-                <button class="btn btn-warning" data-bs-toggle="modal" data-bs-target="#customProfileModal">
-                    <i class="bi bi-plus-circle"></i> Create Custom Profile
+          <div id="profile-list-view">
+            <div class="d-flex justify-content-between align-items-center mb-2 gap-2">
+                <h2 class="u-title mb-0" data-i18n="profiles.title">EEP Profiles</h2>
+                <button class="btn btn-primary" onclick="newCustomProfile()">
+                    <i class="bi bi-plus-circle"></i> <span data-i18n="profiles.create">Create Custom Profile</span>
                 </button>
             </div>
+            <p class="u-mut"><span data-i18n="profiles.info_line1">Standard profiles of the EnOcean protocol are included.</span> <span data-i18n="profiles.info_line2">Missing one? Create your own profile for devices like Kessel Staufix or manufacturer specific sensors.</span></p>
 
-            <div class="mb-3">
-                <input type="text" class="form-control" id="profile-search" placeholder="Search profiles (e.g., temperature, A5-02, switch)..." data-i18n-placeholder="profiles.search_placeholder">
-            </div>
-
-            <div class="row">
-                <div class="col-12 col-lg-4">
-                    <div class="card">
-                        <div class="card-header" data-i18n="profiles.tree">Profile Tree</div>
-                        <div class="card-body eep-tree" id="eep-tree">
-                            <!-- Tree will be loaded here -->
-                        </div>
+            <div class="u-prof u-lst" id="profile-split">
+                <section class="u-card u-tree" style="overflow:hidden">
+                    <div class="u-pad" style="padding-top:14px">
+                        <input type="search" class="form-control" id="profile-search" aria-label="Search profiles" placeholder="Search profiles (e.g., temperature, A5-02, switch)..." data-i18n-placeholder="profiles.search_placeholder">
                     </div>
-                </div>
-                <div class="col-12 col-lg-8">
-                    <div class="card">
-                        <div class="card-header" data-i18n="profiles.details">Profile Details</div>
-                        <div class="card-body" id="profile-details">
-                            <p class="text-muted" data-i18n="profiles.select_hint">Select a profile to view details</p>
+                    <div id="eep-tree"><!-- Tree will be loaded here --></div>
+                </section>
+                <div class="u-col u-det">
+                    <section class="u-card">
+                        <div class="u-pad" id="profile-details">
+                            <p class="text-muted mb-0" data-i18n="profiles.select_hint">Select a profile to view details</p>
                         </div>
-                    </div>
+                    </section>
+                    <section class="u-card" id="profile-usedby" style="display:none"></section>
                 </div>
             </div>
+          </div>
+
+          <div id="profile-editor-view" style="display:none">
+            <div class="d-flex align-items-center mb-3 gap-2 flex-wrap">
+                <a href="#" class="d-none d-md-inline" onclick="leaveProfileEditor(); return false;"><i class="bi bi-arrow-left"></i> <span data-i18n="profiles.title">EEP Profiles</span></a>
+                <h2 class="u-title mb-0" id="profile-editor-title" data-i18n="modal.custom_profile_title">Create Custom EEP Profile</h2>
+                <span class="u-sp"></span>
+                <button type="button" class="btn btn-outline-secondary" onclick="toggleProfilePaste()"><i class="bi bi-clipboard-plus"></i> <span data-i18n="editor.paste_whole">Paste whole profile</span></button>
+                <a class="btn btn-outline-secondary u-ph" href="#profile-help" data-i18n="editor.help">Help</a>
+            </div>
+
+            <div class="u-two u-ed">
+              <div class="u-col">
+                <section class="u-card" id="profile-paste-card" style="display:none">
+                    <div class="u-pad d-flex flex-column gap-2">
+                        <strong data-i18n="editor.paste_whole">Paste whole profile</strong>
+                        <p class="u-hint mb-0" data-i18n="editor.paste_hint">Paste a whole profile at once (YAML or JSON, as saved or exported). The parts land in the usual fields below, where you can keep editing. Nothing is saved until you click Save Profile.</p>
+                        <textarea id="profile-paste" class="form-control font-monospace" rows="10" spellcheck="false" placeholder="profile:&#10;  rorg: A5&#10;  func: &quot;30&quot;&#10;  type: &quot;03&quot;&#10;  description: ...&#10;  fields: []&#10;ha_mapping: {}"></textarea>
+                        <div id="profile-paste-msg" class="small"></div>
+                        <div class="d-flex gap-2 justify-content-end">
+                            <button type="button" class="btn btn-outline-secondary" onclick="toggleProfilePaste()" data-i18n="modal.cancel">Cancel</button>
+                            <button type="button" class="btn btn-primary" onclick="applyPastedProfile()" data-i18n="editor.paste_apply">Check and apply</button>
+                        </div>
+                    </div>
+                </section>
+
+                <form id="custom-profile-form" class="u-col" onsubmit="return false">
+                    <section class="u-card">
+                        <div class="u-pad">
+                            <div class="row">
+                                <div class="col-4 mb-3">
+                                    <label class="form-label" data-i18n="modal.rorg">RORG</label>
+                                    <input type="text" class="form-control font-monospace" name="rorg" required placeholder="A5">
+                                </div>
+                                <div class="col-4 mb-3">
+                                    <label class="form-label" data-i18n="modal.func">FUNC</label>
+                                    <input type="text" class="form-control font-monospace" name="func" required placeholder="30">
+                                </div>
+                                <div class="col-4 mb-3">
+                                    <label class="form-label" data-i18n="modal.type">TYPE</label>
+                                    <input type="text" class="form-control font-monospace" name="type" required placeholder="03">
+                                </div>
+                            </div>
+                            <div>
+                                <label class="form-label" data-i18n="modal.description">Description</label>
+                                <input type="text" class="form-control" name="description" required data-i18n-placeholder="modal.description_placeholder" placeholder="e.g., Kessel Staufix Control">
+                            </div>
+                        </div>
+                    </section>
+
+                    <section class="u-card">
+                        <div class="u-pad d-flex flex-column gap-2">
+                            <label class="form-label mb-0" for="profile-fields"><span data-i18n="modal.fields">Fields (JSON)</span> <small class="text-muted">- <span data-i18n="modal.fields_hint">how to decode the telegram bits</span></small></label>
+                            <textarea class="form-control font-monospace" id="profile-fields" name="fields" rows="10" spellcheck="false" placeholder='[{"shortcut": "AL", "description": "Alarm", "offset": 0, "size": 1, "type": "enum"}]'></textarea>
+                            <div class="u-st" id="fields-check" aria-live="polite"></div>
+                            <div class="u-bits" id="fields-bits"></div>
+                        </div>
+                    </section>
+
+                    <section class="u-card">
+                        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 u-pad" style="padding-bottom:0">
+                            <strong><i class="bi bi-house-gear"></i> <span data-i18n="mapping_editor.ha_mapping">HA Entity Mapping</span></strong>
+                            <div class="d-flex gap-2 flex-wrap">
+                                <button type="button" class="btn btn-outline-secondary btn-sm" id="ha-mode-toggle" onclick="toggleHaMappingMode()">
+                                    <i class="bi bi-code-slash"></i> <span data-i18n="mapping_editor.text_mode">Text Mode</span>
+                                </button>
+                                <button type="button" class="btn btn-outline-secondary btn-sm" id="ha-add-row-btn" onclick="addHaMappingRow()">
+                                    <i class="bi bi-plus-circle"></i> <span data-i18n="mapping_editor.add_mapping">Add Mapping</span>
+                                </button>
+                                <button type="button" class="btn btn-outline-secondary btn-sm" onclick="prefillHaMappingFromFields()">
+                                    <i class="bi bi-magic"></i> <span data-i18n="mapping_editor.autofill">Auto-fill from Fields</span>
+                                </button>
+                            </div>
+                        </div>
+                        <div class="u-pad">
+                            <div id="ha-mapping-visual">
+                                <p class="text-muted small mb-2" data-i18n="mapping_editor.modal_define_hint">
+                                    Define how each decoded field becomes a Home Assistant entity.
+                                    The Shortcut must match a field shortcut above (e.g., AL, DI0).
+                                </p>
+                                <div id="ha-mapping-rows"></div>
+                                <div id="ha-mapping-empty" class="text-muted text-center py-3">
+                                    <i class="bi bi-info-circle"></i> <span data-i18n="mapping_editor.no_mapping_modal">No HA mappings defined. Click "Add Mapping" to create one.</span>
+                                    <br><small data-i18n="mapping_editor.no_mapping_default">Without mappings, default EEP mappings will be used.</small>
+                                </div>
+                            </div>
+                            <div id="ha-mapping-text" style="display:none;">
+                                <p class="text-muted small mb-2" data-i18n="mapping_editor.modal_text_hint">Edit mapping as YAML. Any valid MQTT discovery field can be used.</p>
+                                <textarea id="ha-mapping-yaml" class="form-control form-control-sm font-monospace" rows="14" spellcheck="false"></textarea>
+                            </div>
+                        </div>
+                    </section>
+                </form>
+              </div>
+
+              <aside class="u-card u-help" id="profile-help" aria-label="Help">
+                <div class="u-pad d-flex justify-content-between align-items-center" style="padding-bottom:6px">
+                    <strong data-i18n="editor.help">Help</strong>
+                    <a href="https://github.com/ESDN83/HA_enoceanmqtt-addon-ui#custom-eep-profile-guide" target="_blank" rel="noopener" data-i18n="modal.guide_link">Custom EEP Profile Guide</a>
+                </div>
+                <p class="u-hint" style="padding:0 20px"><span data-i18n="modal.need_help">Need help?</span> <span data-i18n="modal.see_guide">See</span> <span data-i18n="modal.guide_link">Custom EEP Profile Guide</span> <span data-i18n="modal.guide_desc">for step-by-step examples with real devices (bit offsets, field types, HA mappings).</span></p>
+                <details class="u-acc" open><summary><i class="bi bi-chevron-right u-ch"></i><b data-i18n="editor.h_bits">Count bits (offset)</b></summary>
+                    <div class="u-bd"><p data-i18n="editor.bits_text">The offset counts bits from the left, starting at 0. An A5 telegram has 4 bytes, so 32 bits:</p>
+                    <table class="u-t"><thead><tr><th>DB3</th><th>DB2</th><th>DB1</th><th>DB0</th></tr></thead><tbody><tr><td>0-7</td><td>8-15</td><td>16-23</td><td>24-31</td></tr></tbody></table>
+                    <p class="mb-0 mt-2" data-i18n="editor.bits_note">So offset 31 is DB0, bit 0. Offset 0 is DB3, bit 7.</p></div></details>
+                <details class="u-acc" open><summary><i class="bi bi-chevron-right u-ch"></i><b data-i18n="editor.h_types">Field types</b></summary>
+                    <div class="u-bd"><table class="u-t"><thead><tr><th>Type</th><th data-i18n="editor.types_for">Used for</th></tr></thead><tbody>
+                    <tr><td class="font-monospace">enum</td><td data-i18n="editor.type_enum">On/off, states, named values. Example: alarm</td></tr>
+                    <tr><td class="font-monospace">value</td><td data-i18n="editor.type_value">Scaled numbers. min/max are the raw values, scale_min/scale_max the real values</td></tr>
+                    <tr><td class="font-monospace">command</td><td data-i18n="editor.type_command">Commands with several values, for example operating mode</td></tr></tbody></table></div></details>
+                <details class="u-acc" open><summary><i class="bi bi-chevron-right u-ch"></i><b data-i18n="editor.h_examples">Insert examples</b></summary>
+                    <div class="u-bd"><p data-i18n="editor.examples_text">Adds a ready example to the fields and the mapping. Nothing you wrote is overwritten.</p>
+                    <div class="d-flex flex-column gap-2">
+                        <button type="button" class="btn btn-outline-secondary text-start" onclick="insertProfileExample('staufix')" data-i18n="editor.ex_staufix">Alarm, Kessel Staufix A5-30-03</button>
+                        <button type="button" class="btn btn-outline-secondary text-start" onclick="insertProfileExample('temp')" data-i18n="editor.ex_temp">Temperature and humidity, A5-04-01</button>
+                        <button type="button" class="btn btn-outline-secondary text-start" onclick="insertProfileExample('contact')" data-i18n="editor.ex_contact">Contact, D5-00-01</button>
+                    </div></div></details>
+                <details class="u-acc"><summary><i class="bi bi-chevron-right u-ch"></i><b data-i18n="editor.h_advanced">Advanced fields</b></summary>
+                    <div class="u-bd"><ul class="u-hl">
+                    <li><code>state_class</code> <span data-i18n="editor.adv_state_class">statistics in Home Assistant, measurement for readings</span></li>
+                    <li><code>entity_category</code> <span data-i18n="editor.adv_category">diagnostic or config hides side values from the overview</span></li>
+                    <li><code>expire_after</code> <span data-i18n="editor.adv_expire">after this many seconds without a telegram the value is unknown</span></li>
+                    <li><code>suggested_display_precision</code> <span data-i18n="editor.adv_precision">decimal places</span></li>
+                    <li data-i18n="editor.adv_text">In text mode any valid MQTT discovery field works</li></ul></div></details>
+                <details class="u-acc"><summary><i class="bi bi-chevron-right u-ch"></i><b data-i18n="editor.h_tips">Tips</b></summary>
+                    <div class="u-bd"><ul class="u-hl">
+                    <li data-i18n="editor.tip_raw">Raw data is on the dashboard under Latest telegrams: change the state on the device and compare which bit flips</li>
+                    <li data-i18n="editor.tip_bits">1-bit fields have the values "0" and "1"</li>
+                    <li data-i18n="editor.tip_replace">Same RORG-FUNC-TYPE as a standard profile: your profile replaces it</li></ul></div></details>
+              </aside>
+            </div>
+
+            <div class="u-card u-save mt-3" style="border-radius:10px">
+                <small class="u-mut" id="profile-save-note"></small>
+                <span class="u-sp"></span>
+                <button type="button" class="btn btn-secondary u-btn" onclick="leaveProfileEditor()" data-i18n="modal.cancel">Cancel</button>
+                <button type="button" class="btn btn-primary u-btn u-pri" onclick="saveCustomProfile()" data-i18n="modal.save_profile">Save Profile</button>
+            </div>
+          </div>
         </div>
 
         <!-- Teach-In / Add Device Page -->
-        <div id="page-teach-in" class="page-content u-page" style="display: none;">
-            <h2 class="u-title" data-i18n="teach_in.title">Add New Device</h2>
+        <div id="page-teach-in" class="page-content u-page" style="display: none;" data-view="start">
+            <a href="#" id="teach-back" class="u-dt" hidden onclick="teachHome(); return false;" data-i18n="nav.add_device">Add Device</a>
+            <h2 class="u-title" id="teach-title" data-i18n="nav.add_device">Add Device</h2>
 
-            <div class="card">
-                <div class="card-body">
-                    <!-- Wizard Steps -->
-                    <div class="wizard-step active" id="step-1">
-                        <h4 data-i18n="teach_in.step1">Step 1: Detect Device</h4>
-                        <p class="text-muted" data-i18n="teach_in.step1_desc">Choose how to add your device</p>
-                        <!-- Several gateways (ADR-0057): one choice for every way of adding -->
-                        <div class="row" id="add-gateway-row" style="display: none;">
-                            <div class="col-md-5 col-lg-4">
-                                <label class="form-label" for="add-gateway" data-i18n="teach_in.gateway">Gateway</label>
-                                <select class="form-select" id="add-gateway" onchange="addGatewayChanged()"></select>
-                                <div class="form-text" data-i18n="teach_in.gateway_hint">Teach-in, QR code and a new actuator's sender ID use this gateway. Every gateway receives.</div>
-                            </div>
-                        </div>
+            <!-- Step 1: start page and the ways of adding -->
+            <div class="wizard-step active" id="step-1">
+                <div class="u-col">
+                    <!-- Several gateways (ADR-0057): one choice for every way of adding -->
+                    <fieldset id="add-gateway-row" class="u-col" style="display: none; border: 0; margin: 0; padding: 0; gap: 10px;">
+                        <legend class="u-lab" style="padding: 0; margin: 0; font-size: 17px;" data-i18n="teach_in.gateway">Gateway</legend>
+                        <input type="hidden" id="add-gateway" value="">
+                        <div class="u-opts" id="add-gateway-opts"></div>
+                        <p class="u-hint m-0" data-i18n="teach_in.gateway_hint">Teach-in, QR code and a new actuator's sender ID use this gateway. Every gateway receives.</p>
+                    </fieldset>
 
-                        <div class="row mt-4">
-                            <div class="col-md-6 col-lg-3 mb-3">
-                                <div class="card h-100">
-                                    <div class="card-body text-center">
-                                        <i class="bi bi-broadcast display-4 text-primary"></i>
-                                        <h5 class="mt-3" data-i18n="teach_in.automatic">Automatic (Teach-In)</h5>
-                                        <p data-i18n="teach_in.automatic_desc">Press the teach-in button on your sensor</p>
-                                        <button class="btn btn-primary" onclick="startTeachIn()" data-i18n="teach_in.start">
-                                            Start Teach-In
-                                        </button>
-                                    </div>
-                                </div>
-                            </div>
-                            <div class="col-md-6 col-lg-3 mb-3">
-                                <div class="card h-100">
-                                    <div class="card-body text-center">
-                                        <i class="bi bi-lightning display-4 text-warning"></i>
-                                        <h5 class="mt-3" data-i18n="teach_in.actuator_teach_in">Actuator Teach-In</h5>
-                                        <p data-i18n="teach_in.actuator_desc">Teach-in Eltako dimmers, switches, blinds</p>
-                                        <button class="btn btn-warning" onclick="showActuatorTeachIn()" data-i18n="teach_in.teach_in_actuator_btn">
-                                            Teach-In Actuator
-                                        </button>
-                                    </div>
-                                </div>
-                            </div>
-                            <div class="col-md-6 col-lg-3 mb-3">
-                                <div class="card h-100">
-                                    <div class="card-body text-center">
-                                        <i class="bi bi-pencil-square display-4 text-secondary"></i>
-                                        <h5 class="mt-3" data-i18n="teach_in.manual">Manual Entry</h5>
-                                        <p data-i18n="teach_in.manual_desc">Enter device details manually</p>
-                                        <button class="btn btn-outline-secondary" onclick="showManualEntry()" data-i18n="teach_in.enter_manually">
-                                            Enter Manually
-                                        </button>
-                                    </div>
-                                </div>
-                            </div>
-                            <div class="col-md-6 col-lg-3 mb-3">
-                                <div class="card h-100">
-                                    <div class="card-body text-center">
-                                        <i class="bi bi-qr-code display-4 text-success"></i>
-                                        <h5 class="mt-3" data-i18n="recom_add.title">QR Code</h5>
-                                        <p data-i18n="recom_add.desc">Actuators with a QR label, e.g. OPUS BRiDGE</p>
-                                        <button class="btn btn-success" onclick="showRecomAdd()" data-i18n="recom_add.open">
-                                            Pair by QR Code
-                                        </button>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
+                    <div id="teach-start" class="u-col">
+                        <div id="teach-search" class="u-col"></div>
 
-                        <!-- Add by QR code (Remote Commissioning, ADR-0053) -->
-                        <div id="recom-add-panel" class="mt-4" style="display: none;">
-                            <div class="card border-success">
-                                <div class="card-header"><i class="bi bi-qr-code"></i> <span data-i18n="recom_add.title">QR Code</span></div>
-                                <div class="card-body">
-                                    <p class="small text-muted" data-i18n="recom_add.hint">Enter a name and the text of the QR label. The app reads the address from the label, uses the transceiver's Base ID as sender, pairs the device and takes the profile it reports. Wall switches the device has learned stay. Confirmed on OPUS 563.010 and 563.076.</p>
-                                    <div class="row g-2">
-                                        <div class="col-md-4">
-                                            <label class="form-label small" data-i18n="teach_in.device_name">Device Name</label>
-                                            <input type="text" class="form-control" id="recom-add-name" autocomplete="off">
-                                        </div>
-                                        <div class="col-md-4">
-                                            <label class="form-label small" data-i18n="recom_add.role">Type</label>
-                                            <select class="form-select" id="recom-add-role">
-                                                <option value="" data-i18n="recom_add.role_auto">From the profile</option>
-                                                <option value="light">Light</option>
-                                                <option value="switch">Switch</option>
-                                                <option value="cover">Cover</option>
-                                            </select>
-                                        </div>
-                                        <div class="col-md-4">
-                                            <label class="form-label small" data-i18n="teach_in.room">Room</label>
-                                            <input type="text" class="form-control" id="recom-add-room" list="ha-areas" autocomplete="off" onfocus="loadHaAreas()">
-                                        </div>
-                                        <div class="col-12">
-                                            <label class="form-label small" data-i18n="recom_add.qr">QR code text</label>
-                                            <input type="password" class="form-control" id="recom-add-qr" autocomplete="off" placeholder="30S...+1P...+10Z00+11Z...">
-                                        </div>
-                                    </div>
-                                    <div class="mt-3">
-                                        <button class="btn btn-success" id="recom-add-btn" onclick="recomAdd()" data-i18n="recom_add.submit">Pair and add</button>
-                                        <button class="btn btn-outline-secondary" onclick="hideRecomAdd()" data-i18n="modal.cancel">Cancel</button>
-                                    </div>
-                                    <div id="recom-add-result" class="small mt-2"></div>
-                                </div>
-                            </div>
-                        </div>
+                        <section class="u-card" style="overflow: hidden;">
+                            <header><h2 class="h5 m-0" data-i18n="teach.ways_title">Or choose the way yourself</h2></header>
+                            <button type="button" class="u-way" onclick="startTeachIn()">
+                                <i class="bi bi-broadcast fs-4" aria-hidden="true"></i>
+                                <span class="u-x"><b data-i18n="teach_in.automatic">Automatic (Teach-In)</b><small class="u-mut" data-i18n="teach_in.automatic_desc">Press the teach-in button on your sensor</small>
+                                    <ul class="u-hl"><li data-i18n="help.use_auto_1">Sensors with a LRN button: temperature, humidity, motion, contacts</li><li data-i18n="help.use_auto_2">Modules that answer the app: NodOn, radiator valves, pilot wire</li></ul></span>
+                                <i class="bi bi-chevron-right u-mut" aria-hidden="true"></i>
+                            </button>
+                            <button type="button" class="u-way" onclick="showActuatorTeachIn()">
+                                <i class="bi bi-lightning fs-4" aria-hidden="true"></i>
+                                <span class="u-x"><b data-i18n="teach_in.actuator_teach_in">Actuator Teach-In</b><small class="u-mut" data-i18n="teach_in.actuator_desc">Teach-in Eltako dimmers, switches, blinds</small>
+                                    <ul class="u-hl"><li data-i18n="help.use_act_1">Eltako actuators: FSR61, FUD61, FD62, FL62, FSB61, FJ62, Series 14</li><li data-i18n="help.use_act_2">They do not announce themselves: the app sends them a teach-in while they are in learn mode</li></ul></span>
+                                <i class="bi bi-chevron-right u-mut" aria-hidden="true"></i>
+                            </button>
+                            <button type="button" class="u-way" onclick="showManualEntry()">
+                                <i class="bi bi-pencil-square fs-4" aria-hidden="true"></i>
+                                <span class="u-x"><b data-i18n="teach_in.manual">Manual Entry</b><small class="u-mut" data-i18n="teach_in.manual_desc">Enter device details manually</small>
+                                    <ul class="u-hl"><li data-i18n="help.use_man_1">Wall switches and rocker-type window handles (they send no teach-in)</li><li data-i18n="help.use_man_2">ID and profile already known: label, PCT14, the old app</li></ul></span>
+                                <i class="bi bi-chevron-right u-mut" aria-hidden="true"></i>
+                            </button>
+                            <button type="button" class="u-way" onclick="showRecomAdd()">
+                                <i class="bi bi-qr-code fs-4" aria-hidden="true"></i>
+                                <span class="u-x"><b data-i18n="recom_add.title">QR Code</b><small class="u-mut" data-i18n="recom_add.desc">Actuators with a QR label, e.g. OPUS BRiDGE</small></span>
+                                <i class="bi bi-chevron-right u-mut" aria-hidden="true"></i>
+                            </button>
+                        </section>
 
-                        <!-- Actuator Teach-In Panel -->
-                        <div id="actuator-teach-in-panel" class="mt-4" style="display: none;">
-                            <div class="card border-warning">
-                                <div class="card-header bg-warning text-dark">
-                                    <i class="bi bi-lightning"></i> Actuator Teach-In (Eltako FD62NPN, FSB61, FUD61, etc.)
+                        <!-- Start page help (ADR-0034) -->
+                        <section class="u-card"><div id="teach-guide"></div></section>
+                    </div>
+
+                    <!-- Teach-in running -->
+                    <div id="teach-in-status" class="u-stk" style="display: none;">
+                        <section class="u-card"><div class="u-pad u-col" style="padding-top: 18px;">
+                            <div class="teach-in-indicator u-bar" style="justify-content: space-between;">
+                                <p class="m-0 fs-5"><i class="bi bi-broadcast"></i> <span data-i18n="teach_in.waiting">Waiting for device... Press the teach-in button now.</span></p>
+                                <span id="teach-in-countdown" class="u-num" style="font-size: 28px; font-weight: 500;"></span>
+                            </div>
+                            <p class="u-mut m-0" id="teach-in-via"></p>
+                            <div id="teach-in-error" class="alert alert-danger m-0" style="display: none;">
+                                <i class="bi bi-x-circle"></i> <span data-i18n="teach_in.connection_failed">Connection failed. EnOcean gateway may not be connected.</span>
+                            </div>
+                            <div class="u-bar">
+                                <button type="button" class="u-btn" onclick="cancelTeachIn()"><i class="bi bi-x-circle"></i> <span data-i18n="modal.cancel">Cancel</span></button>
+                                <button type="button" class="u-btn" onclick="startTeachIn()"><i class="bi bi-arrow-repeat"></i> <span data-i18n="teach.again">Again</span></button>
+                            </div>
+                        </div></section>
+                        <section class="u-card"><header><h2 class="h5 m-0" data-i18n="teach.trigger_title">How to trigger it</h2></header>
+                            <div class="u-pad"><div id="teach-help-auto"></div></div></section>
+                    </div>
+
+                    <!-- Actuator Teach-In Panel -->
+                    <div id="actuator-teach-in-panel" class="u-stk" style="display: none;">
+                        <div id="teach-help-actuator" class="u-col"></div>
+                        <section class="u-card">
+                            <div class="u-pad u-col" style="padding-top: 18px;">
+                                <div class="u-g2">
+                                    <div class="u-f">
+                                        <label class="form-label" for="gateway-base-id" data-i18n="teach_in.gateway_base_id">Gateway Base ID</label>
+                                        <div class="input-group">
+                                            <input type="text" class="form-control u-mono" id="gateway-base-id" readonly data-i18n-placeholder="teach_in.click_read" placeholder="Click Read...">
+                                            <button type="button" class="btn btn-outline-primary" onclick="readBaseId()" data-i18n="teach_in.read">Read</button>
+                                        </div>
+                                    </div>
+                                    <div class="u-f">
+                                        <label class="form-label" for="actuator-address" data-i18n="teach_in.actuator_address">Actuator Address</label>
+                                        <input type="text" class="form-control u-mono" id="actuator-address" placeholder="0x05834FA4">
+                                    </div>
+                                    <div class="u-f">
+                                        <label class="form-label" for="actuator-type-teach-in" data-i18n="teach_in.actuator_type">Actuator Type</label>
+                                        <select class="form-select" id="actuator-type-teach-in" onchange="toggleGfvsOptions(this)">
+                                            <option value="light">Dimmer (FD62NPN, FUD61) → A5-38-08</option>
+                                            <option value="switch">Switch (FSR61, FSR14) → F6 Rocker</option>
+                                            <option value="cover">Blind (FSB61, FSB14, FJ62) → F6 Rocker</option>
+                                            <option value="cover_gfvs">Blind position (FSB, FJ62) → A5-3F-7F GFVS</option>
+                                        </select>
+                                    </div>
+                                    <div class="u-f" id="gfvs-rounds-group" style="display: none;">
+                                        <label class="form-label" for="gfvs-rounds" data-i18n="teach_in.rounds">Rounds</label>
+                                        <input type="number" class="form-control" id="gfvs-rounds" value="1" min="1" max="10">
+                                    </div>
+                                    <div class="u-f">
+                                        <label class="form-label" for="sender-offset" data-i18n="teach_in.sender_offset">Sender Offset</label>
+                                        <input type="number" class="form-control u-mono" id="sender-offset" value="1" min="1" max="127">
+                                        <small class="u-hint" data-i18n="teach.offset_hint">Free offset, one per actuator (1 to 127)</small>
+                                    </div>
+                                    <div class="u-f">
+                                        <label class="form-label" for="derived-sender-id" data-i18n="teach_in.sender_id_label">Sender ID</label>
+                                        <input type="text" class="form-control u-mono" id="derived-sender-id" readonly placeholder="Base + Offset">
+                                        <small class="u-hint" data-i18n="teach.sender_hint">Base ID of the chosen gateway + offset</small>
+                                    </div>
                                 </div>
-                                <div class="card-body">
-                                    <div id="teach-help-actuator"></div>
-                                    <div class="row mb-3">
-                                        <div class="col-md-4">
-                                            <label class="form-label" data-i18n="teach_in.gateway_base_id">Gateway Base ID</label>
-                                            <div class="input-group">
-                                                <input type="text" class="form-control" id="gateway-base-id" readonly data-i18n-placeholder="teach_in.click_read" placeholder="Click Read...">
-                                                <button class="btn btn-outline-primary" onclick="readBaseId()" data-i18n="teach_in.read">Read</button>
-                                            </div>
-                                        </div>
-                                        <div class="col-md-4">
-                                            <label class="form-label" data-i18n="teach_in.actuator_address">Actuator Address</label>
-                                            <input type="text" class="form-control" id="actuator-address" placeholder="0x05834FA4">
-                                        </div>
-                                        <div class="col-md-2">
-                                            <label class="form-label" data-i18n="teach_in.sender_offset">Sender Offset</label>
-                                            <input type="number" class="form-control" id="sender-offset" value="1" min="1" max="127">
-                                        </div>
-                                        <div class="col-md-2">
-                                            <label class="form-label" data-i18n="teach_in.sender_id_label">Sender ID</label>
-                                            <input type="text" class="form-control" id="derived-sender-id" readonly placeholder="Base + Offset">
-                                        </div>
-                                    </div>
-                                    <div class="row mb-3">
-                                        <div class="col-md-4">
-                                            <label class="form-label" data-i18n="teach_in.actuator_type">Actuator Type</label>
-                                            <select class="form-select" id="actuator-type-teach-in" onchange="toggleGfvsOptions(this)">
-                                                <option value="light">Dimmer (FD62NPN, FUD61) → A5-38-08</option>
-                                                <option value="switch">Switch (FSR61, FSR14) → F6 Rocker</option>
-                                                <option value="cover">Blind (FSB61, FSB14, FJ62) → F6 Rocker</option>
-                                                <option value="cover_gfvs">Blind position (FSB, FJ62) → A5-3F-7F GFVS</option>
-                                            </select>
-                                        </div>
-                                        <div class="col-md-2" id="gfvs-rounds-group" style="display: none;">
-                                            <label class="form-label" data-i18n="teach_in.rounds">Rounds</label>
-                                            <input type="number" class="form-control" id="gfvs-rounds" value="1" min="1" max="10">
-                                        </div>
-                                    </div>
                                     <div class="alert alert-warning small mb-3" id="gfvs-hint" style="display: none;">
                                         <i class="bi bi-exclamation-triangle"></i>
                                         <span data-i18n="teach_in.gfvs_hint">GFVS is the second teach-in of a shutter actuator, next to the directional pushbutton, and it is what lets the shutter be driven to a position. Send it ONCE: the actuator locks its learn mode as soon as it has stored the sender, and repeated rounds have locked an FJ62 so hard that only an hour without power brought it back. To teach anything else, unlock it again with 4 short taps and one long one on an already learned pushbutton. The device also needs its travel time set, otherwise a percentage has no runtime to be turned into.</span>
                                     </div>
-                                    <div class="d-flex gap-2 flex-wrap">
-                                        <button class="btn btn-warning" onclick="sendActuatorTeachIn()">
-                                            <i class="bi bi-lightning"></i> <span data-i18n="teach_in.send_teach_in">Send Teach-In</span>
-                                        </button>
-                                        <button class="btn btn-warning" id="btn-repeat-teach-in" onclick="sendRepeatTeachIn()">
-                                            <i class="bi bi-arrow-repeat"></i> <span data-i18n="teach_in.repeat_teach_in">Repeat Teach-In (30s)</span>
-                                        </button>
-                                        <button class="btn btn-outline-secondary" onclick="hideActuatorTeachIn()" data-i18n="modal.cancel">Cancel</button>
-                                    </div>
-                                    <div id="actuator-teach-in-result" class="mt-3" style="display: none;"></div>
-                                    <!-- Reference below the fields, folded: the fields come first -->
+                            </div>
+                            <div class="u-save">
+                                <button type="button" class="u-btn u-q u-dt" onclick="hideActuatorTeachIn()" data-i18n="modal.cancel">Cancel</button>
+                                <span class="u-sp"></span>
+                                <button type="button" class="u-btn" id="btn-repeat-teach-in" onclick="sendRepeatTeachIn()"><i class="bi bi-arrow-repeat"></i> <span data-i18n="teach_in.repeat_teach_in">Repeat Teach-In (30s)</span></button>
+                                <button type="button" class="u-btn u-pri" onclick="sendActuatorTeachIn()"><i class="bi bi-lightning"></i> <span data-i18n="teach_in.send_teach_in">Send Teach-In</span></button>
+                            </div>
+                            <div id="actuator-teach-in-result" class="u-pad" style="display: none;"></div>
+                        </section>
+                        <!-- Reference below the fields, folded: the fields come first -->
+                        <section class="u-card"><div class="u-pad" style="padding-top: 14px;">
                                     <details class="teach-details mt-3">
                                         <summary><i class="bi bi-list-ol"></i> <span data-i18n="teach_in.actuator_steps">Step by step, range and troubleshooting</span></summary>
                                         <div class="mt-2">
@@ -487,249 +537,361 @@
                                         </div>
                                         </div>
                                     </details>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div id="teach-in-status" class="mt-4" style="display: none;">
-                            <div class="alert alert-info teach-in-indicator">
-                                <i class="bi bi-broadcast"></i>
-                                <span data-i18n="teach_in.waiting">Waiting for device... Press the teach-in button now.</span>
-                                <span id="teach-in-countdown" class="fw-bold ms-2"></span>
-                            </div>
-                            <div id="teach-in-error" class="alert alert-danger" style="display: none;">
-                                <i class="bi bi-x-circle"></i> <span data-i18n="teach_in.connection_failed">Connection failed. EnOcean gateway may not be connected.</span>
-                            </div>
-                            <button class="btn btn-outline-secondary btn-sm mt-2" onclick="cancelTeachIn()">
-                                <i class="bi bi-x-circle"></i> <span data-i18n="modal.cancel">Cancel</span>
-                            </button>
-                            <div id="teach-help-auto" class="mt-3"></div>
-                        </div>
-
-                        <!-- Start page: shown while none of the three ways is open (ADR-0034) -->
-                        <div id="teach-guide"></div>
+                        </div></section>
                     </div>
 
-                    <div class="wizard-step" id="step-2">
-                        <h4 data-i18n="teach_in.step2">Step 2: Configure Device</h4>
-
-                        <div class="alert alert-info" id="multichannel-note" style="display: none;">
-                            <i class="bi bi-info-circle"></i>
-                            <span data-i18n="teach_in.multichannel_note">This module has 2 channels. One teach-in covers the whole module: pick the channel below, save, then add a second device with the same address for the other channel.</span>
-                        </div>
-
-                        <div id="teach-help-manual"></div>
-
-                        <form id="device-form">
-                            <div class="row">
-                                <div class="col-md-6 mb-3">
-                                    <label class="form-label" data-i18n="teach_in.device_name">Device Name *</label>
-                                    <input type="text" class="form-control" name="name" required maxlength="64" data-i18n-placeholder="teach_in.device_name_placeholder" placeholder="e.g., Living Room Temperature">
-                                </div>
-                                <div class="col-md-6 mb-3">
-                                    <label class="form-label" data-i18n="teach_in.address">Address *</label>
-                                    <input type="text" class="form-control" name="address" required placeholder="0x05834FA4">
-                                </div>
-                            </div>
-                            <div class="row">
-                                <div class="col-md-4 mb-3">
-                                    <label class="form-label" data-i18n="modal.rorg">RORG *</label>
-                                    <input type="text" class="form-control" name="rorg" required placeholder="A5" oninput="onEepFieldInput()">
-                                </div>
-                                <div class="col-md-4 mb-3">
-                                    <label class="form-label" data-i18n="modal.func">FUNC *</label>
-                                    <input type="text" class="form-control" name="func" required placeholder="02" oninput="onEepFieldInput()">
-                                </div>
-                                <div class="col-md-4 mb-3">
-                                    <label class="form-label" data-i18n="modal.type">TYPE *</label>
-                                    <input type="text" class="form-control" name="type" required placeholder="05">
-                                </div>
-                            </div>
-                            <div class="row">
-                                <div class="col-md-6 mb-3">
-                                    <label class="form-label" data-i18n="teach_in.description">Description</label>
-                                    <input type="text" class="form-control" name="description" data-i18n-placeholder="teach_in.description_placeholder" placeholder="Optional description">
-                                    <small class="text-muted" data-i18n="teach_in.description_hint">Name shown in Home Assistant, the room can stay out of it. Empty = the device name above. New entity IDs always come from the device name above.</small>
-                                </div>
-                                <div class="col-md-6 mb-3">
-                                    <label class="form-label" data-i18n="teach_in.room">Room</label>
-                                    <input type="text" class="form-control" name="room" list="ha-areas" autocomplete="off" onfocus="loadHaAreas()" data-i18n-placeholder="teach_in.room_placeholder" placeholder="e.g., Living Room">
-                                    <datalist id="ha-areas"></datalist>
-                                </div>
-                            </div>
-                            <div class="row">
-                                <div class="col-md-6 mb-3">
-                                    <label class="form-label" data-i18n="teach_in.device_role">Device Role</label>
-                                    <select class="form-select" name="actuator_type" onchange="toggleSenderIdField(this)">
-                                        <option value="" data-i18n="teach_in.sensor_only">Sensor (receive only)</option>
-                                        <option value="light" data-i18n="teach_in.actuator_light">Actuator: Light / Dimmer</option>
-                                        <option value="switch" data-i18n="teach_in.actuator_switch">Actuator: Switch</option>
-                                        <option value="cover" data-i18n="teach_in.actuator_cover">Actuator: Cover / Blind</option>
-                                    </select>
-                                    <small class="text-muted" data-i18n="teach_in.actuator_hint">Actuators create controllable HA entities (requires Sender ID)</small>
-                                </div>
-                                <div class="col-md-6 mb-3" id="sender-id-group" style="display: none;">
-                                    <label class="form-label" data-i18n="teach_in.sender_id">Sender ID (for bidirectional devices)</label>
-                                    <input type="text" class="form-control" name="sender_id" placeholder="0xFFBD7480" oninput="syncGatewayFromSender()">
-                                    <!-- Several gateways (ADR-0057): the gateway its commands go through -->
-                                    <div id="device-gateway-row" class="mt-2" style="display: none;">
-                                        <label class="form-label small mb-1" data-i18n="device.send_gateway">Sends through</label>
-                                        <div class="input-group input-group-sm">
-                                            <select class="form-select" name="gateway" id="device-gateway" onchange="deviceGatewayChanged()"></select>
-                                            <button type="button" class="btn btn-outline-secondary" id="sender-move-btn" style="display: none;" onclick="assignSenderFromGateway()"></button>
-                                        </div>
+                    <!-- Add by QR code (Remote Commissioning, ADR-0053) -->
+                    <div id="recom-add-panel" class="u-stk" style="display: none;">
+                        <section class="u-card">
+                            <div class="u-pad u-col" style="padding-top: 18px;">
+                                <p class="u-mut m-0" data-i18n="recom_add.hint">Enter a name and the text of the QR label. The app reads the address from the label, uses the transceiver's Base ID as sender, pairs the device and takes the profile it reports. Wall switches the device has learned stay. Confirmed on OPUS 563.010 and 563.076.</p>
+                                <div class="u-g2">
+                                    <div class="u-f">
+                                        <label class="form-label" for="recom-add-name" data-i18n="teach_in.device_name">Device Name</label>
+                                        <input type="text" class="form-control" id="recom-add-name" autocomplete="off">
                                     </div>
-                                    <div class="form-text" id="sender-gateway-hint"></div>
-                                </div>
-                                <div class="col-md-6 mb-3" id="channel-group" style="display: none;">
-                                    <label class="form-label" data-i18n="teach_in.channel">Channel</label>
-                                    <select class="form-select" name="channel">
-                                        <option value="0" data-i18n="teach_in.channel_1">Channel 1</option>
-                                        <option value="1" data-i18n="teach_in.channel_2">Channel 2</option>
-                                    </select>
-                                    <small class="text-muted" data-i18n="teach_in.channel_hint">Only for 2-channel modules (e.g. NodOn SIN-2-2-01). Add one device per channel, using the same address.</small>
-                                </div>
-                                <div class="col-md-6 mb-3" id="invert-group" style="display: none;">
-                                    <label class="form-label" data-i18n="teach_in.invert">Invert</label>
-                                    <div class="form-check mt-2">
-                                        <input class="form-check-input" type="checkbox" name="invert" id="invert-checkbox">
-                                        <label class="form-check-label" for="invert-checkbox" data-i18n="teach_in.invert_label">Reverse direction (Open/Close inverted)</label>
+                                    <div class="u-f">
+                                        <label class="form-label" for="recom-add-room" data-i18n="teach_in.room">Room</label>
+                                        <input type="text" class="form-control" id="recom-add-room" list="ha-areas" autocomplete="off" onfocus="loadHaAreas()">
+                                    </div>
+                                    <div class="u-f">
+                                        <label class="form-label" for="recom-add-role" data-i18n="recom_add.role">Type</label>
+                                        <select class="form-select" id="recom-add-role">
+                                            <option value="" data-i18n="recom_add.role_auto">From the profile</option>
+                                            <option value="light">Light</option>
+                                            <option value="switch">Switch</option>
+                                            <option value="cover">Cover</option>
+                                        </select>
                                     </div>
                                 </div>
-                                <div class="col-md-6 mb-3" id="travel-time-group" style="display: none;">
-                                    <label class="form-label" data-i18n="teach_in.travel_time">Travel time (s)</label>
-                                    <input type="number" class="form-control" name="travel_time" min="0" max="65535" placeholder="0">
-                                    <small class="text-muted" data-i18n="teach_in.travel_time_hint">Seconds for a full run. Eltako shutter actuators report how long they ran, which becomes a position once this is known. 0 = no position, only open/closed.</small>
+                                <div class="u-f">
+                                    <label class="form-label" for="recom-add-qr" data-i18n="recom_add.qr">QR code text</label>
+                                    <input type="password" class="form-control" id="recom-add-qr" autocomplete="off" placeholder="30S...+1P...+10Z00+11Z...">
                                 </div>
-                                <div class="col-md-6 mb-3" id="press-time-group" style="display: none;">
-                                    <label class="form-label" data-i18n="teach_in.press_time">Press duration for Open/Close (ms)</label>
-                                    <input type="number" class="form-control" name="press_time" min="0" max="5000" step="100" placeholder="0">
-                                    <small class="text-muted" data-i18n="teach_in.press_time_hint">Only for covers driven as a pushbutton (F6). Empty or 0 = short press, right for Eltako. Actuators that turn a short press into a slat step and only travel on a long one (e.g. Flextron ALADIN) need about 2500. Stop always stays a short press.</small>
-                                </div>
-                                <div class="col-md-6 mb-3" id="position-control-group" style="display: none;">
-                                    <label class="form-label" data-i18n="teach_in.position_control">Position control</label>
-                                    <div class="form-check mt-2">
-                                        <input class="form-check-input" type="checkbox" name="position_control" id="position-control-checkbox">
-                                        <label class="form-check-label" for="position-control-checkbox" data-i18n="teach_in.position_control_label">Drive to a position (Eltako GFVS)</label>
-                                    </div>
-                                    <small class="text-muted" data-i18n="teach_in.position_control_hint">Only for an Eltako shutter actuator that was taught in as GFVS (A5-3F-7F) under Teach-In, and only with a travel time above. Open, close and stop then also travel by time instead of a rocker tap.</small>
-                                </div>
+                                <div id="recom-add-result" class="small"></div>
                             </div>
-                            <div class="mb-3">
-                                <label class="form-label" data-i18n="teach_in.manufacturer">Manufacturer</label>
-                                <input type="text" class="form-control" name="manufacturer" data-i18n-placeholder="teach_in.manufacturer_placeholder" placeholder="e.g., Eltako, Thermokon, Kessel">
+                            <div class="u-save">
+                                <span class="u-sp"></span>
+                                <button type="button" class="u-btn" onclick="hideRecomAdd()" data-i18n="modal.cancel">Cancel</button>
+                                <button type="button" class="u-btn u-pri" id="recom-add-btn" onclick="recomAdd()" data-i18n="recom_add.submit">Pair and add</button>
                             </div>
-                            <div class="mb-3">
-                                <label class="form-label" data-i18n="teach_in.model">Model</label>
-                                <input type="text" class="form-control" name="model" data-i18n-placeholder="teach_in.model_placeholder" placeholder="e.g., FUD14, PTM 210">
-                                <small class="text-muted" data-i18n="teach_in.model_hint">Hardware type, shown as the model in Home Assistant. Empty = the profile.</small>
-                            </div>
-
-                            <div class="mb-3">
-                                <label class="form-label" data-i18n="teach_in.availability">Availability</label>
-                                <div class="form-check">
-                                    <input class="form-check-input" type="checkbox" name="availability_watch" id="availability-watch" onchange="toggleAvailabilityField()">
-                                    <label class="form-check-label" for="availability-watch" data-i18n="teach_in.availability_label">Report as unavailable when the device goes silent</label>
-                                </div>
-                                <div id="availability-timeout-group" class="mt-2 opacity-50">
-                                    <div class="input-group" style="max-width: 320px;">
-                                        <input type="number" class="form-control" name="availability_timeout" id="availability-timeout" min="1" step="1" value="1440" disabled>
-                                        <span class="input-group-text" data-i18n="teach_in.availability_unit">minutes</span>
-                                    </div>
-                                    <small class="text-muted" id="availability-hint" data-i18n="teach_in.availability_hint">Expected time between signs of life. Leave generous room: a device that reports every 8 hours needs well over 8 hours here, or it will be reported unavailable during normal quiet periods.</small>
-                                </div>
-                            </div>
-
-                            <div id="profile-suggestion" class="alert alert-info" style="display: none;">
-                                <strong data-i18n="teach_in.suggested_profile">Suggested Profile:</strong> <span id="suggested-profile"></span>
-                            </div>
-
-                            <div class="mt-4">
-                                <button type="button" class="btn btn-outline-secondary" onclick="wizardBack()" data-i18n="teach_in.back">Back</button>
-                                <button type="submit" class="btn btn-primary" data-i18n="teach_in.add_device">Add Device</button>
-                            </div>
-                        </form>
-                    </div>
-
-                    <div class="wizard-step" id="step-3">
-                        <div class="text-center py-5">
-                            <i class="bi bi-check-circle display-1 text-success"></i>
-                            <h4 class="mt-3" data-i18n="teach_in.success">Device Added Successfully!</h4>
-                            <p class="text-muted" data-i18n="teach_in.success_desc">The device will appear in Home Assistant shortly.</p>
-                            <button class="btn btn-primary" onclick="navigateTo('devices')" data-i18n="teach_in.view_devices">View Devices</button>
-                            <button class="btn btn-outline-secondary" onclick="resetWizard()" data-i18n="teach_in.add_another">Add Another</button>
-                        </div>
+                        </section>
                     </div>
                 </div>
             </div>
+
+            <!-- Step 2: the form, after a teach-in, a catalogue pick or manual entry -->
+            <div class="wizard-step" id="step-2">
+                <div class="u-col">
+                    <h4 class="visually-hidden" data-i18n="teach_in.step2">Step 2: Configure Device</h4>
+                    <section class="u-card" id="teach-found" style="display: none;"></section>
+
+                    <div class="alert alert-info m-0" id="multichannel-note" style="display: none;">
+                        <i class="bi bi-info-circle"></i>
+                        <span data-i18n="teach_in.multichannel_note">This module has 2 channels. One teach-in covers the whole module: pick the channel below, save, then add a second device with the same address for the other channel.</span>
+                    </div>
+
+                    <div id="teach-help-manual"></div>
+
+                    <section class="u-card">
+                        <form id="device-form" class="u-form">
+                            <!-- Edit mode only (CSS shows it): back link to the details and the title -->
+                            <div id="device-edit-head" class="u-edit-head u-dt">
+                                <a href="#" id="device-edit-back" onclick="cancelDeviceEdit(); return false;"></a>
+                                <h2 class="u-title" id="device-edit-title"></h2>
+                            </div>
+
+                            <div class="u-sec">
+                                <div><h3 class="h5" data-i18n="devform.sec_device">Device</h3></div>
+                                <div class="u-g">
+                                    <div class="u-f">
+                                        <label class="form-label" for="df-name" data-i18n="teach_in.device_name">Device Name *</label>
+                                        <input type="text" class="form-control" id="df-name" name="name" required maxlength="64" data-i18n-placeholder="teach_in.device_name_placeholder" placeholder="e.g., Living Room Temperature">
+                                    </div>
+                                    <div class="u-f">
+                                        <label class="form-label" for="df-room" data-i18n="teach_in.room">Room</label>
+                                        <input type="text" class="form-control" id="df-room" name="room" list="ha-areas" autocomplete="off" onfocus="loadHaAreas()" data-i18n-placeholder="teach_in.room_placeholder" placeholder="e.g., Living Room">
+                                        <datalist id="ha-areas"></datalist>
+                                    </div>
+                                    <div class="u-f u-w">
+                                        <label class="form-label" for="df-description" data-i18n="teach_in.description">Description</label>
+                                        <input type="text" class="form-control" id="df-description" name="description" data-i18n-placeholder="teach_in.description_placeholder" placeholder="Optional description">
+                                        <small class="u-hint" data-i18n="teach_in.description_hint">Name shown in Home Assistant, the room can stay out of it. Empty = the device name above. New entity IDs always come from the device name above.</small>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="u-sec">
+                                <div><h3 class="h5" data-i18n="devform.sec_receive">Receive</h3></div>
+                                <div class="u-g">
+                                    <div class="u-f">
+                                        <label class="form-label" for="df-address" data-i18n="teach_in.address">Address *</label>
+                                        <input type="text" class="form-control u-mono" id="df-address" name="address" required placeholder="0x05834FA4">
+                                    </div>
+                                    <div class="u-f" role="group" aria-labelledby="df-eep-label">
+                                        <span class="u-lab" id="df-eep-label" data-i18n="device.eep_profile">EEP Profile</span>
+                                        <div class="u-eep">
+                                            <div>
+                                                <label class="form-label" for="df-rorg" data-i18n="modal.rorg">RORG *</label>
+                                                <input type="text" class="form-control u-mono" id="df-rorg" name="rorg" required placeholder="A5" oninput="onEepFieldInput()">
+                                            </div>
+                                            <div>
+                                                <label class="form-label" for="df-func" data-i18n="modal.func">FUNC *</label>
+                                                <input type="text" class="form-control u-mono" id="df-func" name="func" required placeholder="02" oninput="onEepFieldInput()">
+                                            </div>
+                                            <div>
+                                                <label class="form-label" for="df-type" data-i18n="modal.type">TYPE *</label>
+                                                <input type="text" class="form-control u-mono" id="df-type" name="type" required placeholder="05">
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div id="profile-suggestion" class="alert alert-info u-w" style="display: none;">
+                                        <strong data-i18n="teach_in.suggested_profile">Suggested Profile:</strong> <span id="suggested-profile"></span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="u-sec">
+                                <div><h3 class="h5" data-i18n="devform.sec_send">Send</h3></div>
+                                <div class="u-g">
+                                    <div class="u-f">
+                                        <label class="form-label" for="df-role" data-i18n="teach_in.device_role">Device Role</label>
+                                        <select class="form-select" id="df-role" name="actuator_type" onchange="toggleSenderIdField(this)">
+                                            <option value="" data-i18n="teach_in.sensor_only">Sensor (receive only)</option>
+                                            <option value="light" data-i18n="teach_in.actuator_light">Actuator: Light / Dimmer</option>
+                                            <option value="switch" data-i18n="teach_in.actuator_switch">Actuator: Switch</option>
+                                            <option value="cover" data-i18n="teach_in.actuator_cover">Actuator: Cover / Blind</option>
+                                        </select>
+                                        <small class="u-hint" data-i18n="teach_in.actuator_hint">Actuators create controllable HA entities (requires Sender ID)</small>
+                                    </div>
+                                    <div class="u-f" id="sender-id-group" style="display: none;">
+                                        <label class="form-label" for="df-sender" data-i18n="teach_in.sender_id">Sender ID (for bidirectional devices)</label>
+                                        <input type="text" class="form-control u-mono" id="df-sender" name="sender_id" placeholder="0xFFBD7480" oninput="syncGatewayFromSender()">
+                                        <!-- Several gateways (ADR-0057): the gateway its commands go through -->
+                                        <div id="device-gateway-row" class="mt-2" style="display: none;">
+                                            <label class="form-label small mb-1" for="device-gateway" data-i18n="device.send_gateway">Sends through</label>
+                                            <div class="input-group input-group-sm">
+                                                <select class="form-select" name="gateway" id="device-gateway" onchange="deviceGatewayChanged()"></select>
+                                                <button type="button" class="btn btn-outline-secondary" id="sender-move-btn" style="display: none;" onclick="assignSenderFromGateway()"></button>
+                                            </div>
+                                        </div>
+                                        <small class="u-hint" id="sender-gateway-hint"></small>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="u-sec" id="cover-section" data-auto-section>
+                                <div>
+                                    <h3 class="h5" data-i18n="devform.sec_cover">Cover</h3>
+                                    <p class="u-hint" data-i18n="devform.sec_cover_hint">Only for the role Cover / Blind.</p>
+                                </div>
+                                <div class="u-g">
+                                    <div class="u-f" id="travel-time-group" style="display: none;">
+                                        <label class="form-label" for="df-travel" data-i18n="teach_in.travel_time">Travel time (s)</label>
+                                        <input type="number" class="form-control" id="df-travel" name="travel_time" min="0" max="65535" placeholder="0">
+                                        <small class="u-hint" data-i18n="teach_in.travel_time_hint">Seconds for a full run. Eltako shutter actuators report how long they ran, which becomes a position once this is known. 0 = no position, only open/closed.</small>
+                                    </div>
+                                    <div class="u-f" id="press-time-group" style="display: none;">
+                                        <label class="form-label" for="df-press" data-i18n="teach_in.press_time">Press duration for Open/Close (ms)</label>
+                                        <input type="number" class="form-control" id="df-press" name="press_time" min="0" max="5000" step="100" placeholder="0">
+                                        <small class="u-hint" data-i18n="teach_in.press_time_hint">Only for covers driven as a pushbutton (F6). Empty or 0 = short press, right for Eltako. Actuators that turn a short press into a slat step and only travel on a long one (e.g. Flextron ALADIN) need about 2500. Stop always stays a short press.</small>
+                                    </div>
+                                    <div class="u-f u-w" id="position-control-group" style="display: none;">
+                                        <span class="u-lab" data-i18n="teach_in.position_control">Position control</span>
+                                        <div class="form-check">
+                                            <input class="form-check-input" type="checkbox" name="position_control" id="position-control-checkbox">
+                                            <label class="form-check-label" for="position-control-checkbox" data-i18n="teach_in.position_control_label">Drive to a position (Eltako GFVS)</label>
+                                        </div>
+                                        <small class="u-hint" data-i18n="teach_in.position_control_hint">Only for an Eltako shutter actuator that was taught in as GFVS (A5-3F-7F) under Teach-In, and only with a travel time above. Open, close and stop then also travel by time instead of a rocker tap.</small>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="u-sec" id="behaviour-section" data-auto-section>
+                                <div>
+                                    <h3 class="h5" data-i18n="devform.sec_behaviour">Behaviour</h3>
+                                    <p class="u-hint" data-i18n="devform.sec_behaviour_hint">Channel only for 2-channel modules.</p>
+                                </div>
+                                <div class="u-g">
+                                    <div class="u-f" id="channel-group" style="display: none;">
+                                        <label class="form-label" for="df-channel" data-i18n="teach_in.channel">Channel</label>
+                                        <select class="form-select" id="df-channel" name="channel">
+                                            <option value="0" data-i18n="teach_in.channel_1">Channel 1</option>
+                                            <option value="1" data-i18n="teach_in.channel_2">Channel 2</option>
+                                        </select>
+                                        <small class="u-hint" data-i18n="teach_in.channel_hint">Only for 2-channel modules (e.g. NodOn SIN-2-2-01). Add one device per channel, using the same address.</small>
+                                    </div>
+                                    <div class="u-f u-w" id="invert-group" style="display: none;">
+                                        <span class="u-lab" data-i18n="teach_in.invert">Invert</span>
+                                        <div class="form-check">
+                                            <input class="form-check-input" type="checkbox" name="invert" id="invert-checkbox">
+                                            <label class="form-check-label" for="invert-checkbox" data-i18n="teach_in.invert_label">Reverse direction (Open/Close inverted)</label>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="u-sec">
+                                <div><h3 class="h5" data-i18n="devform.sec_more">More details</h3></div>
+                                <div class="u-g">
+                                    <div class="u-f">
+                                        <label class="form-label" for="df-manufacturer" data-i18n="teach_in.manufacturer">Manufacturer</label>
+                                        <input type="text" class="form-control" id="df-manufacturer" name="manufacturer" data-i18n-placeholder="teach_in.manufacturer_placeholder" placeholder="e.g., Eltako, Thermokon, Kessel">
+                                    </div>
+                                    <div class="u-f">
+                                        <label class="form-label" for="df-model" data-i18n="teach_in.model">Model</label>
+                                        <input type="text" class="form-control" id="df-model" name="model" data-i18n-placeholder="teach_in.model_placeholder" placeholder="e.g., FUD14, PTM 210">
+                                        <small class="u-hint" data-i18n="teach_in.model_hint">Hardware type, shown as the model in Home Assistant. Empty = the profile.</small>
+                                    </div>
+                                    <div class="u-f u-w">
+                                        <span class="u-lab" data-i18n="teach_in.availability">Availability</span>
+                                        <div class="form-check">
+                                            <input class="form-check-input" type="checkbox" name="availability_watch" id="availability-watch" onchange="toggleAvailabilityField()">
+                                            <label class="form-check-label" for="availability-watch" data-i18n="teach_in.availability_label">Report as unavailable when the device goes silent</label>
+                                        </div>
+                                        <div id="availability-timeout-group" class="mt-2 opacity-50">
+                                            <div class="input-group" style="max-width: 320px;">
+                                                <input type="number" class="form-control" name="availability_timeout" id="availability-timeout" min="1" step="1" value="1440" disabled>
+                                                <span class="input-group-text" data-i18n="teach_in.availability_unit">minutes</span>
+                                            </div>
+                                            <small class="u-hint" id="availability-hint" data-i18n="teach_in.availability_hint">Expected time between signs of life. Leave generous room: a device that reports every 8 hours needs well over 8 hours here, or it will be reported unavailable during normal quiet periods.</small>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="u-save">
+                                <span class="u-sp"></span>
+                                <button type="button" class="u-btn" id="device-form-back" onclick="wizardBack()" data-i18n="teach_in.back">Back</button>
+                                <button type="button" class="u-btn" id="device-form-cancel" onclick="cancelDeviceEdit()" data-i18n="modal.cancel">Cancel</button>
+                                <button type="submit" class="u-btn u-pri" data-i18n="teach_in.add_device">Add Device</button>
+                            </div>
+                        </form>
+                    </section>
+                </div>
+            </div>
+
+                    <div class="wizard-step" id="step-3">
+                        <section class="u-card"><div class="text-center py-5">
+                            <i class="bi bi-check-circle display-1 text-success"></i>
+                            <h4 class="mt-3" data-i18n="teach_in.success">Device Added Successfully!</h4>
+                            <p class="text-muted" data-i18n="teach_in.success_desc">The device will appear in Home Assistant shortly.</p>
+                            <button class="u-btn u-pri" onclick="navigateTo('devices')" data-i18n="teach_in.view_devices">View Devices</button>
+                            <button class="u-btn" onclick="resetWizard()" data-i18n="teach_in.add_another">Add Another</button>
+                        </div></section>
+                    </div>
         </div>
+
 
         <!-- Settings Page -->
         <div id="page-settings" class="page-content u-page" style="display: none;">
             <h2 class="u-title" data-i18n="settings.title">Settings</h2>
 
-            <div class="row">
-                <div class="col-md-6">
-                    <div class="card mb-4">
-                        <div class="card-header" data-i18n="settings.import_export">Import / Export</div>
-                        <div class="card-body">
-                            <button class="btn btn-outline-primary me-2" onclick="exportConfig()">
-                                <i class="bi bi-download"></i> <span data-i18n="settings.export_all">Export All</span>
-                            </button>
-                            <label class="btn btn-outline-secondary">
-                                <i class="bi bi-upload"></i> <span data-i18n="settings.import">Import</span>
-                                <input type="file" id="import-file" style="display: none;" accept=".zip" onchange="importConfig(this)">
-                            </label>
+            <section class="u-card">
+                <details class="u-acc" open id="acc-backup">
+                    <summary><i class="bi bi-chevron-right u-ch" aria-hidden="true"></i><b data-i18n="settings.backup">Backup</b><span class="u-mut" id="acc-backup-sum"></span></summary>
+                    <div class="u-bd">
+                        <div class="u-bar">
+                            <button class="u-btn u-pri" type="button" onclick="createBackup()"><i class="bi bi-plus-circle"></i> <span data-i18n="settings.create_backup">Create Backup</span></button>
+                            <button class="u-btn" type="button" onclick="exportConfig()"><i class="bi bi-download"></i> <span data-i18n="settings.export_all">Export All</span></button>
+                            <label class="u-btn" style="cursor:pointer"><i class="bi bi-upload"></i> <span data-i18n="settings.import">Import</span>
+                                <input type="file" id="import-file" style="display: none;" accept=".zip" onchange="importConfig(this)"></label>
+                        </div>
+                        <div id="backup-list"><p class="u-mut" data-i18n="backup.loading">Loading backups...</p></div>
+                        <p class="u-hint m-0" data-i18n="settings.gateways_not_in_backup">Gateways belong to the hardware and are not part of the backup.</p>
+                    </div>
+                </details>
+                <details class="u-acc" id="acc-mqtt">
+                    <summary><i class="bi bi-chevron-right u-ch" aria-hidden="true"></i><b data-i18n="settings.mqtt_title">MQTT Settings</b><span class="u-mut" id="acc-mqtt-sum"></span></summary>
+                    <div class="u-bd">
+                        <p class="u-hint m-0" data-i18n="settings.mqtt_hint">Leave Host empty to use Home Assistant's MQTT broker automatically. Set a host to connect to an external broker. Changes apply after the app restarts.</p>
+                        <div class="row g-3" style="max-width: 720px;">
+
+                            <div class="col-md-8"><label class="form-label" for="mqtt-cfg-host" data-i18n="settings.mqtt_host">Host (empty = auto)</label>
+                                <input class="form-control" id="mqtt-cfg-host" type="text" placeholder="e.g. 192.168.1.10"></div>
+
+                            <div class="col-md-4"><label class="form-label" for="mqtt-cfg-port" data-i18n="settings.mqtt_port">Port</label>
+                                <input class="form-control" id="mqtt-cfg-port" type="number" min="1" max="65535"></div>
+
+                            <div class="col-md-6"><label class="form-label" for="mqtt-cfg-username" data-i18n="settings.mqtt_username">Username</label>
+                                <input class="form-control" id="mqtt-cfg-username" type="text" autocomplete="off"></div>
+
+                            <div class="col-md-6"><label class="form-label" for="mqtt-cfg-password" data-i18n="settings.mqtt_password">Password</label>
+                                <input class="form-control" id="mqtt-cfg-password" type="password" autocomplete="new-password"></div>
+
+                            <div class="col-md-4"><label class="form-label" for="mqtt-cfg-discovery-prefix" data-i18n="settings.mqtt_discovery_prefix">Discovery Prefix</label>
+                                <input class="form-control" id="mqtt-cfg-discovery-prefix" type="text"></div>
+
+                            <div class="col-md-4"><label class="form-label" for="mqtt-cfg-prefix" data-i18n="settings.mqtt_prefix">Topic Prefix</label>
+                                <input class="form-control" id="mqtt-cfg-prefix" type="text"></div>
+
+                            <div class="col-md-4"><label class="form-label" for="mqtt-cfg-client-id" data-i18n="settings.mqtt_client_id">Client ID</label>
+                                <input class="form-control" id="mqtt-cfg-client-id" type="text"></div>
+                        </div>
+                        <div class="u-bar">
+                            <button class="u-btn u-pri" type="button" onclick="saveMqttConfig(true)"><i class="bi bi-arrow-clockwise"></i> <span data-i18n="settings.mqtt_save_restart">Save &amp; Restart App</span></button>
+                            <button class="u-btn" type="button" onclick="saveMqttConfig(false)"><i class="bi bi-save"></i> <span data-i18n="settings.mqtt_save">Save</span></button>
+                            <button class="u-btn u-q" type="button" onclick="resetMqttConfig()"><i class="bi bi-arrow-counterclockwise"></i> <span data-i18n="settings.mqtt_reset">Reset to Defaults</span></button>
                         </div>
                     </div>
-                </div>
-                <div class="col-md-6">
-                    <div class="card mb-4">
-                        <div class="card-header" data-i18n="settings.system">System</div>
-                        <div class="card-body">
-                            <button class="btn btn-warning" onclick="restartServices()">
-                                <i class="bi bi-arrow-clockwise"></i> <span data-i18n="settings.restart_services">Restart Services</span>
-                            </button>
+                </details>
+                <details class="u-acc" id="acc-gateways">
+                    <summary><i class="bi bi-chevron-right u-ch" aria-hidden="true"></i><b data-i18n="settings.gateways">Gateways</b><span class="u-mut" id="acc-gateways-sum"></span></summary>
+                    <div class="u-bd">
+                        <div id="settings-gateways"></div>
+                        <p class="u-hint m-0" data-i18n="settings.gateways_hint">Add or change gateways in Home Assistant, in the options of this app.</p>
+                    </div>
+                </details>
+                <details class="u-acc" id="blueprints-card" style="display: none;">
+                    <summary><i class="bi bi-chevron-right u-ch" aria-hidden="true"></i><b data-i18n="settings.blueprints">Automation Blueprints</b><span class="u-mut" id="blueprints-card-sum"></span></summary>
+                    <div class="u-bd">
+                        <p class="u-hint m-0" data-i18n="settings.blueprints_hint">Ready-made automations for your devices. Install one, then create an automation from it in Home Assistant under Settings, Automations, Blueprints.</p>
+                        <div id="blueprint-list"></div>
+                    </div>
+                </details>
+                <details class="u-acc" id="acc-eep">
+                    <summary><i class="bi bi-chevron-right u-ch" aria-hidden="true"></i><b data-i18n="settings.eep_title">EEP.xml Profile Database</b><span class="u-mut" id="acc-eep-sum"></span></summary>
+                    <div class="u-bd">
+                        <dl class="u-dl" id="eep-info">
+                            <dt data-i18n="settings.eep_source">Source</dt><dd id="eep-source">-</dd>
+                            <dt data-i18n="settings.eep_file_size">File size</dt><dd id="eep-file-size">-</dd>
+                            <dt data-i18n="settings.eep_profiles">Profiles loaded</dt><dd id="eep-profile-count">-</dd>
+                        </dl>
+                        <div class="u-bar">
+                            <button class="u-btn" type="button" onclick="downloadEep()"><i class="bi bi-download"></i> <span data-i18n="settings.eep_download">Download EEP.xml</span></button>
+                            <label class="u-btn" style="cursor:pointer"><i class="bi bi-upload"></i> <span data-i18n="settings.eep_upload">Upload EEP.xml</span>
+                                <input type="file" id="eep-upload-file" style="display: none;" accept=".xml" onchange="uploadEep(this)"></label>
+                            <button class="u-btn u-del" type="button" id="eep-delete-btn" style="display: none;" onclick="deleteEep()"><i class="bi bi-trash"></i> <span data-i18n="settings.eep_delete">Delete Custom</span></button>
                         </div>
                     </div>
-                </div>
-            </div>
-
-            <!-- Import from another EnOcean add-on (ADR-0020) -->
-            <div class="card mb-4">
-                <div class="card-header d-flex justify-content-between align-items-center">
-                    <span><i class="bi bi-box-arrow-in-down"></i> <span data-i18n="legacy.title">Switch from another EnOcean app</span></span>
-                    <button type="button" class="btn btn-sm btn-outline-info" onclick="showLegacyHelp()">
-                        <i class="bi bi-question-circle"></i> <span data-i18n="legacy.help_button">How it works</span>
-                    </button>
-                </div>
-                <div class="card-body">
-                    <p class="text-muted small" data-i18n="legacy.hint">Moves your devices over from EnOcean MQTT Slim or ChristopheHD enocean-mqtt. Make a full Home Assistant backup first.</p>
-
-                    <h6 data-i18n="legacy.step1">1. Add devices</h6>
-                    <div class="d-flex flex-wrap gap-2">
-                        <button class="btn btn-outline-primary" id="legacy-btn-christophehd" onclick="legacyPreview('christophehd')" disabled>
-                            <i class="bi bi-file-earmark-text"></i> <span data-i18n="legacy.from_christophehd">From /config/enoceanmqtt.devices</span>
-                        </button>
-                        <button class="btn btn-outline-primary" id="legacy-btn-slim" onclick="legacyPreview('slim')" disabled>
-                            <i class="bi bi-hdd-network"></i> <span data-i18n="legacy.from_slim">From the running Slim app</span>
-                        </button>
-                        <label class="btn btn-outline-secondary mb-0">
-                            <i class="bi bi-upload"></i> <span data-i18n="legacy.upload">Upload file</span>
-                            <input type="file" style="display: none;" accept=".devices,.json,.ini,.txt,*" onchange="legacyPreviewFile(this)">
-                        </label>
+                </details>
+                <details class="u-acc" id="acc-restart">
+                    <summary><i class="bi bi-chevron-right u-ch" aria-hidden="true"></i><b data-i18n="settings.restart_services">Restart Services</b><span class="u-mut" id="acc-restart-sum"></span></summary>
+                    <div class="u-bd">
+                        <div class="u-bar"><button class="u-btn" type="button" onclick="restartServices()"><i class="bi bi-arrow-clockwise"></i> <span data-i18n="settings.restart_services">Restart Services</span></button></div>
                     </div>
-                    <div class="form-text" id="legacy-sources-hint"></div>
-                    <div id="legacy-preview" class="mt-3"></div>
-
-                    <h6 class="mt-4" data-i18n="legacy.step2">2. Remove old entities</h6>
-                    <p class="text-muted small" data-i18n="legacy.step2_hint">Stop the old app first. Only entities of devices that already exist in this app are offered. The Home Assistant device stays, with the new entities.</p>
-                    <button class="btn btn-outline-danger" onclick="legacyFindOld()">
-                        <i class="bi bi-search"></i> <span data-i18n="legacy.find_old">Find old entities</span>
-                    </button>
-                    <div id="legacy-old" class="mt-3"></div>
-                </div>
-            </div>
+                </details>
+                <details class="u-acc" id="acc-legacy">
+                    <summary><i class="bi bi-chevron-right u-ch" aria-hidden="true"></i><b data-i18n="legacy.title">Switch from another EnOcean app</b><span class="u-mut" id="acc-legacy-sum"></span></summary>
+                    <div class="u-bd">
+                        <p class="u-hint m-0" data-i18n="legacy.hint">Moves your devices over from EnOcean MQTT Slim or ChristopheHD enocean-mqtt. Make a full Home Assistant backup first.</p>
+                        <h3 class="h6 m-0" data-i18n="legacy.step1">1. Add devices</h3>
+                        <div class="u-bar">
+                            <button class="u-btn" id="legacy-btn-christophehd" type="button" onclick="legacyPreview('christophehd')" disabled><i class="bi bi-file-earmark-text"></i> <span data-i18n="legacy.from_christophehd">From /config/enoceanmqtt.devices</span></button>
+                            <button class="u-btn" id="legacy-btn-slim" type="button" onclick="legacyPreview('slim')" disabled><i class="bi bi-hdd-network"></i> <span data-i18n="legacy.from_slim">From the running Slim app</span></button>
+                            <label class="u-btn" style="cursor:pointer"><i class="bi bi-upload"></i> <span data-i18n="legacy.upload">Upload file</span>
+                                <input type="file" style="display: none;" accept=".devices,.json,.ini,.txt,*" onchange="legacyPreviewFile(this)"></label>
+                        </div>
+                        <div class="u-hint" id="legacy-sources-hint"></div>
+                        <div id="legacy-preview"></div>
+                        <h3 class="h6 m-0" data-i18n="legacy.step2">2. Remove old entities</h3>
+                        <p class="u-hint m-0" data-i18n="legacy.step2_hint">Stop the old app first. Only entities of devices that already exist in this app are offered. The Home Assistant device stays, with the new entities.</p>
+                        <div class="u-bar"><button class="u-btn u-del" type="button" onclick="legacyFindOld()"><i class="bi bi-search"></i> <span data-i18n="legacy.find_old">Find old entities</span></button></div>
+                        <div id="legacy-old"></div>
+                        <div><button class="u-btn u-q" type="button" onclick="showLegacyHelp()"><i class="bi bi-question-circle"></i> <span data-i18n="legacy.help_button">How it works</span></button></div>
+                    </div>
+                </details>
+            </section>
 
             <div class="modal fade" id="legacyHelpModal" tabindex="-1">
                 <div class="modal-dialog modal-dialog-centered modal-lg modal-dialog-scrollable">
@@ -740,112 +902,6 @@
                         </div>
                         <div class="modal-body"><ol id="legacyHelpSteps" class="mb-0"></ol></div>
                     </div>
-                </div>
-            </div>
-
-            <!-- MQTT Settings -->
-            <div class="card mb-4">
-                <div class="card-header"><i class="bi bi-broadcast-pin"></i> <span data-i18n="settings.mqtt_title">MQTT Settings</span></div>
-                <div class="card-body">
-                    <p class="text-muted small" data-i18n="settings.mqtt_hint">Leave Host empty to use Home Assistant's MQTT broker automatically. Set a host to connect to an external broker. Changes apply after the app restarts.</p>
-                    <div class="row g-3" style="max-width: 720px;">
-                        <div class="col-md-8">
-                            <label class="form-label" data-i18n="settings.mqtt_host">Host (empty = auto)</label>
-                            <input type="text" class="form-control" id="mqtt-cfg-host" placeholder="e.g. 192.168.1.10">
-                        </div>
-                        <div class="col-md-4">
-                            <label class="form-label" data-i18n="settings.mqtt_port">Port</label>
-                            <input type="number" class="form-control" id="mqtt-cfg-port" min="1" max="65535">
-                        </div>
-                        <div class="col-md-6">
-                            <label class="form-label" data-i18n="settings.mqtt_username">Username</label>
-                            <input type="text" class="form-control" id="mqtt-cfg-username" autocomplete="off">
-                        </div>
-                        <div class="col-md-6">
-                            <label class="form-label" data-i18n="settings.mqtt_password">Password</label>
-                            <input type="password" class="form-control" id="mqtt-cfg-password" autocomplete="new-password">
-                        </div>
-                        <div class="col-md-4">
-                            <label class="form-label" data-i18n="settings.mqtt_discovery_prefix">Discovery Prefix</label>
-                            <input type="text" class="form-control" id="mqtt-cfg-discovery-prefix">
-                        </div>
-                        <div class="col-md-4">
-                            <label class="form-label" data-i18n="settings.mqtt_prefix">Topic Prefix</label>
-                            <input type="text" class="form-control" id="mqtt-cfg-prefix">
-                        </div>
-                        <div class="col-md-4">
-                            <label class="form-label" data-i18n="settings.mqtt_client_id">Client ID</label>
-                            <input type="text" class="form-control" id="mqtt-cfg-client-id">
-                        </div>
-                    </div>
-                    <div class="mt-3">
-                        <button class="btn btn-primary me-2" onclick="saveMqttConfig(false)">
-                            <i class="bi bi-save"></i> <span data-i18n="settings.mqtt_save">Save</span>
-                        </button>
-                        <button class="btn btn-warning me-2" onclick="saveMqttConfig(true)">
-                            <i class="bi bi-arrow-clockwise"></i> <span data-i18n="settings.mqtt_save_restart">Save &amp; Restart App</span>
-                        </button>
-                        <button class="btn btn-outline-danger" onclick="resetMqttConfig()">
-                            <i class="bi bi-arrow-counterclockwise"></i> <span data-i18n="settings.mqtt_reset">Reset to Defaults</span>
-                        </button>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Local Backups -->
-            <div class="card mb-4">
-                <div class="card-header d-flex justify-content-between align-items-center">
-                    <span><i class="bi bi-archive"></i> <span data-i18n="settings.local_backups">Local Backups</span></span>
-                    <button class="btn btn-sm btn-success" onclick="createBackup()">
-                        <i class="bi bi-plus-circle"></i> <span data-i18n="settings.create_backup">Create Backup</span>
-                    </button>
-                </div>
-                <div class="card-body">
-                    <div id="backup-list">
-                        <p class="text-muted" data-i18n="backup.loading">Loading backups...</p>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Automation blueprints (#57): only for configured devices, installed on request -->
-            <div class="card mb-4" id="blueprints-card" style="display: none;">
-                <div class="card-header"><i class="bi bi-diagram-3"></i> <span data-i18n="settings.blueprints">Automation Blueprints</span></div>
-                <div class="card-body">
-                    <p class="small text-muted" data-i18n="settings.blueprints_hint">Ready-made automations for your devices. Install one, then create an automation from it in Home Assistant under Settings, Automations, Blueprints.</p>
-                    <div id="blueprint-list"></div>
-                </div>
-            </div>
-
-            <!-- EEP.xml Profile Database -->
-            <div class="card mb-4">
-                <div class="card-header" data-i18n="settings.eep_title">EEP.xml Profile Database</div>
-                <div class="card-body">
-                    <div id="eep-info" class="mb-3">
-                        <table class="table table-sm mb-0" style="max-width: 400px;">
-                            <tr>
-                                <td class="fw-bold" data-i18n="settings.eep_source">Source</td>
-                                <td id="eep-source">-</td>
-                            </tr>
-                            <tr>
-                                <td class="fw-bold" data-i18n="settings.eep_file_size">File size</td>
-                                <td id="eep-file-size">-</td>
-                            </tr>
-                            <tr>
-                                <td class="fw-bold" data-i18n="settings.eep_profiles">Profiles loaded</td>
-                                <td id="eep-profile-count">-</td>
-                            </tr>
-                        </table>
-                    </div>
-                    <button class="btn btn-outline-secondary me-2" onclick="downloadEep()">
-                        <i class="bi bi-download"></i> <span data-i18n="settings.eep_download">Download EEP.xml</span>
-                    </button>
-                    <label class="btn btn-outline-primary me-2">
-                        <i class="bi bi-upload"></i> <span data-i18n="settings.eep_upload">Upload EEP.xml</span>
-                        <input type="file" id="eep-upload-file" style="display: none;" accept=".xml" onchange="uploadEep(this)">
-                    </label>
-                    <button class="btn btn-outline-danger" id="eep-delete-btn" style="display: none;" onclick="deleteEep()">
-                        <i class="bi bi-trash"></i> <span data-i18n="settings.eep_delete">Delete Custom</span>
-                    </button>
                 </div>
             </div>
         </div>
@@ -869,90 +925,6 @@
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal" data-i18n="modal.cancel">Cancel</button>
                     <button type="button" class="btn" id="confirmModalAction" onclick="executeConfirmedAction()" data-i18n="modal.confirm">Confirm</button>
-                </div>
-            </div>
-        </div>
-    </div>
-
-    <!-- Custom Profile Modal -->
-    <div class="modal fade" id="customProfileModal" tabindex="-1">
-        <div class="modal-dialog modal-xl">
-            <div class="modal-content">
-                <div class="modal-header">
-                    <h5 class="modal-title" data-i18n="modal.custom_profile_title">Create Custom EEP Profile</h5>
-                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-                </div>
-                <div class="modal-body">
-                    <div class="alert alert-info small mb-3">
-                        <i class="bi bi-book"></i> <strong data-i18n="modal.need_help">Need help?</strong> <span data-i18n="modal.see_guide">See</span>
-                        <a href="https://github.com/ESDN83/HA_enoceanmqtt-addon-ui#custom-eep-profile-guide" target="_blank" rel="noopener" data-i18n="modal.guide_link">Custom EEP Profile Guide</a>
-                        <span data-i18n="modal.guide_desc">for step-by-step examples with real devices (bit offsets, field types, HA mappings).</span>
-                    </div>
-                    <form id="custom-profile-form">
-                        <!-- EEP Identity -->
-                        <div class="row">
-                            <div class="col-md-4 mb-3">
-                                <label class="form-label" data-i18n="modal.rorg">RORG</label>
-                                <input type="text" class="form-control" name="rorg" required placeholder="A5">
-                            </div>
-                            <div class="col-md-4 mb-3">
-                                <label class="form-label" data-i18n="modal.func">FUNC</label>
-                                <input type="text" class="form-control" name="func" required placeholder="30">
-                            </div>
-                            <div class="col-md-4 mb-3">
-                                <label class="form-label" data-i18n="modal.type">TYPE</label>
-                                <input type="text" class="form-control" name="type" required placeholder="03">
-                            </div>
-                        </div>
-                        <div class="mb-3">
-                            <label class="form-label" data-i18n="modal.description">Description</label>
-                            <input type="text" class="form-control" name="description" required data-i18n-placeholder="modal.description_placeholder" placeholder="e.g., Kessel Staufix Control">
-                        </div>
-
-                        <!-- Telegram Fields (bit decoding) -->
-                        <div class="mb-3">
-                            <label class="form-label"><span data-i18n="modal.fields">Fields (JSON)</span> <small class="text-muted">- <span data-i18n="modal.fields_hint">how to decode the telegram bits</span></small></label>
-                            <textarea class="form-control font-monospace" name="fields" rows="8" placeholder='[{"shortcut": "AL", "description": "Alarm", "offset": 0, "size": 1, "type": "enum"}]'></textarea>
-                        </div>
-
-                        <!-- HA Mapping (entity creation) -->
-                        <div class="card border-primary mb-3">
-                            <div class="card-header bg-primary text-white d-flex justify-content-between align-items-center">
-                                <span><i class="bi bi-house-gear"></i> <span data-i18n="mapping_editor.ha_mapping">HA Entity Mapping</span></span>
-                                <div>
-                                    <button type="button" class="btn btn-sm btn-outline-light me-1" id="ha-mode-toggle" onclick="toggleHaMappingMode()">
-                                        <i class="bi bi-code-slash"></i> <span data-i18n="mapping_editor.text_mode">Text Mode</span>
-                                    </button>
-                                    <button type="button" class="btn btn-sm btn-light" id="ha-add-row-btn" onclick="addHaMappingRow()">
-                                        <i class="bi bi-plus-circle"></i> <span data-i18n="mapping_editor.add_mapping">Add Mapping</span>
-                                    </button>
-                                </div>
-                            </div>
-                            <div class="card-body">
-                                <div id="ha-mapping-visual">
-                                    <p class="text-muted small mb-2" data-i18n="mapping_editor.modal_define_hint">
-                                        Define how each decoded field becomes a Home Assistant entity.
-                                        The Shortcut must match a field shortcut above (e.g., AL, DI0).
-                                    </p>
-                                    <div id="ha-mapping-rows">
-                                        <!-- Dynamic mapping rows will be added here -->
-                                    </div>
-                                    <div id="ha-mapping-empty" class="text-muted text-center py-3">
-                                        <i class="bi bi-info-circle"></i> <span data-i18n="mapping_editor.no_mapping_modal">No HA mappings defined. Click "Add Mapping" to create one.</span>
-                                        <br><small data-i18n="mapping_editor.no_mapping_default">Without mappings, default EEP mappings will be used.</small>
-                                    </div>
-                                </div>
-                                <div id="ha-mapping-text" style="display:none;">
-                                    <p class="text-muted small mb-2" data-i18n="mapping_editor.modal_text_hint">Edit mapping as YAML. Any valid MQTT discovery field can be used.</p>
-                                    <textarea id="ha-mapping-yaml" class="form-control form-control-sm font-monospace" rows="14" spellcheck="false"></textarea>
-                                </div>
-                            </div>
-                        </div>
-                    </form>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal" data-i18n="modal.cancel">Cancel</button>
-                    <button type="button" class="btn btn-primary" onclick="saveCustomProfile()" data-i18n="modal.save_profile">Save Profile</button>
                 </div>
             </div>
         </div>

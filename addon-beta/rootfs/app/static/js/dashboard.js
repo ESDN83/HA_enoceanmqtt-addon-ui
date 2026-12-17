@@ -35,6 +35,87 @@ function renderConnections(data) {
     top.setAttribute('aria-label', `MQTT ${stateWord(mqtt)}, EnOcean ${up}/${links.length}`);
 }
 
+// "vor 4 Sekunden": coarse relative time from epoch seconds or an ISO string.
+function agoText(when) {
+    const ms = typeof when === 'number' ? when * 1000 : Date.parse(when);
+    if (!ms) return t('dashboard.never', 'never');
+    const s = Math.max(0, Math.round((Date.now() - ms) / 1000));
+    const [n, unit] = s < 60 ? [s, 'second'] : s < 3600 ? [Math.round(s / 60), 'minute']
+        : s < 86400 ? [Math.round(s / 3600), 'hour'] : [Math.round(s / 86400), 'day'];
+    return t(`dashboard.ago_${unit}${n === 1 ? '' : 's'}`, `${n} ${unit}${n === 1 ? '' : 's'} ago`).replace('{n}', n);
+}
+
+function dashNote(kind, title, text) {
+    const icon = kind === 'bad' ? 'x-circle-fill u-bad' : 'exclamation-triangle-fill u-warn';
+    return `<div class="u-note ${kind === 'bad' ? 'u-bad' : ''}" role="alert"><i class="bi bi-${icon}" aria-hidden="true"></i>
+        <div class="u-b"><strong>${escapeHtml(title)}</strong><p class="m-0">${text}</p></div></div>`;
+}
+
+// Names of the devices whose commands go through a gateway, as the backend routes them.
+function dashDevicesVia(devices, gatewayName) {
+    const names = devices.filter(d => sendGatewayOf(d) === gatewayName).map(d => escapeHtml(d.name));
+    const shown = names.slice(0, 4).join(', ');
+    const more = names.length > 4 ? ' ' + t('dashboard.and_more', 'and {n} more').replace('{n}', names.length - 4) : '';
+    return { count: names.length, text: shown + more };
+}
+
+async function renderDashboardStatus(data) {
+    renderSettingsStatus(data);
+    document.getElementById('device-count').textContent = data.devices.count;
+    document.getElementById('profile-count').textContent = data.profiles.count;
+    if (_gatewayList === null) await loadGatewayList();
+    const multi = multiGateway();
+    const gws = data.enocean.gateways || [];
+    let devices = [];
+    // Devices name what a failed gateway cuts off and fill the per-gateway count
+    if (multi || gws.some(g => gatewayState(g) !== 'ok') || !data.enocean.connected) {
+        try { devices = await (await fetch(getApiUrl('/api/devices'))).json(); } catch (e) { devices = []; }
+        if (!Array.isArray(devices)) devices = [];
+    }
+    const actuators = devices.filter(d => d.sender_id);
+    const notes = [];
+    if (!data.mqtt.connected) {
+        notes.push(dashNote('bad', t('dashboard.note_mqtt', 'MQTT broker is not connected'),
+            t('dashboard.note_mqtt_text', 'Telegrams are not passed on to Home Assistant and commands do not arrive. The connection is retried continuously.')));
+    }
+    const links = multi ? gws.map(g => ({ g, name: g.name, state: gatewayState(g), addr: g.port }))
+        : [{ g: gws[0] || {}, name: 'EnOcean', state: gws[0] ? gatewayState(gws[0]) : (data.enocean.connected ? 'ok' : 'bad'), addr: data.enocean.port }];
+    for (const l of links) {
+        if (l.state === 'bad') {
+            const via = multi ? dashDevicesVia(actuators, l.name) : { count: actuators.length, text: '' };
+            const cut = via.count ? t('dashboard.note_cut', 'Commands to {devices} do not arrive.').replace('{devices}', via.text || t('dashboard.all_actuators', 'all actuators'))
+                : t('dashboard.note_no_cut', 'Telegrams from here are missing.');
+            notes.push(dashNote('bad', multi ? t('dashboard.note_gw_down', 'Gateway {name} is offline').replace('{name}', l.name) : t('dashboard.note_enocean_down', 'EnOcean gateway is offline'),
+                cut + ' ' + t('dashboard.retrying', 'The connection is retried continuously.')));
+        } else if (l.state === 'warn') {
+            notes.push(dashNote('warn', multi ? t('dashboard.note_gw_silent', 'Gateway {name} does not answer').replace('{name}', l.name) : t('dashboard.note_enocean_silent', 'EnOcean gateway does not answer'),
+                t('dashboard.note_silent_text', 'The connection is up, but no transceiver answers. Check the address in the app options.')));
+        }
+    }
+    document.getElementById('dash-notes').innerHTML = notes.join('');
+
+    const ready = links.filter(l => l.state === 'ok').length;
+    document.getElementById('dash-conn-sum').textContent = multi
+        ? t('dashboard.n_of_m_ready', '{n} of {m} ready').replace('{n}', ready).replace('{m}', links.length) : '';
+    const mqttState = data.mqtt.connected ? 'ok' : 'bad';
+    const row = (name, addr, state, baseId, lastRx, count) => `<tr>
+        <th scope="row">${escapeHtml(name)}${addr ? `<br><small class="u-mut u-mono" style="overflow-wrap:anywhere">${escapeHtml(String(addr))}</small>` : ''}</th>
+        <td><span class="u-st">${stateIcon(state)}<span>${escapeHtml(stateWord(state))}</span></span>${state === 'warn' ? `<br><small class="u-mut">${escapeHtml(t('status.no_base_id', 'no answer from the transceiver'))}</small>` : ''}</td>
+        <td class="u-dt u-mono">${escapeHtml(baseId || '')}</td>
+        <td class="u-dt">${escapeHtml(lastRx || '')}</td>
+        <td class="u-num" style="text-align:right">${count}</td></tr>`;
+    const actCount = l => multi ? dashDevicesVia(actuators, l.name).count : (data.devices.count || 0);
+    document.getElementById('dash-conn').innerHTML = `<table class="u-t"><thead><tr>
+        <th scope="col" style="width:32%">${t('dashboard.col_name', 'Name')}</th>
+        <th scope="col" style="width:24%">${t('dashboard.col_state', 'State')}</th>
+        <th scope="col" class="u-dt" style="width:17%">${t('dashboard.col_base_id', 'Base ID')}</th>
+        <th scope="col" class="u-dt" style="width:17%">${t('dashboard.col_last_telegram', 'Last telegram')}</th>
+        <th scope="col" style="width:10%;text-align:right">${t('dashboard.col_devices', 'Devices')}</th></tr></thead><tbody>
+        ${row('MQTT', data.mqtt.host, mqttState, '', '', '')}
+        ${links.map(l => row(l.name, l.addr, l.state, l.g.base_id, l.g.last_rx ? agoText(l.g.last_rx) : (multi ? t('dashboard.never', 'never') : ''), actCount(l))).join('')}
+        </tbody></table>`;
+}
+
 async function loadStatus() {
     try {
         const response = await fetch(getApiUrl('/api/system/status'));
@@ -60,26 +141,25 @@ async function loadRecentTelegrams() {
         const container = document.getElementById('recent-activity');
 
         if (telegrams.length === 0) {
-            container.innerHTML = `<p class="text-muted">${t('dashboard.no_telegrams', 'No telegrams received yet')}</p>`;
+            container.innerHTML = `<p class="u-mut u-pad">${t('dashboard.no_telegrams', 'No telegrams received yet')}</p>`;
             return;
         }
 
-        container.innerHTML = telegrams.map(tg => `
-            <div class="border-bottom py-2">
-                <div class="d-flex justify-content-between align-items-center">
-                    <div>
-                        <strong>${tg.device_name || t('common.unknown', 'Unknown')}</strong>
-                        <small class="text-muted ms-2">${tg.sender_id}</small>
-                        ${tg.is_teach_in ? `<span class="badge bg-warning ms-2">${t('teach_in.teach_in_badge', 'Teach-In')}</span>` : ''}
-                    </div>
-                    <div>
-                        <span class="badge bg-secondary">${tg.rorg}</span>
-                        <small class="text-muted">${tg.dbm ? tg.dbm + ' dBm' : 'N/A'}</small>
-                    </div>
-                </div>
-                ${formatTelegramDetails(tg)}
-            </div>
-        `).join('');
+        if (_gatewayList === null) await loadGatewayList();
+        const multi = multiGateway();
+        container.innerHTML = telegrams.map(tg => {
+            const time = new Date(tg.timestamp).toLocaleTimeString();
+            const sig = (multi && tg.gateway ? `<span>${escapeHtml(tg.gateway)}</span> ` : '')
+                + `<span class="u-num u-mut">${tg.dbm ? escapeHtml(String(tg.dbm)) + ' dBm' : 'N/A'}</span>`;
+            return `<div class="u-tg">
+                <span class="u-ti u-mut u-num">${escapeHtml(time)}</span>
+                <span class="u-nm"><b>${escapeHtml(tg.device_name || t('common.unknown', 'Unknown'))}</b>
+                    <small class="u-mut u-mono">${escapeHtml(tg.sender_id)}</small>
+                    ${tg.is_teach_in ? `<span class="u-tag">${t('teach_in.teach_in_badge', 'Teach-In')}</span>` : ''}</span>
+                <span class="u-va">${formatTelegramDetails(tg)}</span>
+                <span class="u-re"><span class="u-sig">${sig}</span> <span class="u-tag">${escapeHtml(tg.rorg)}</span></span>
+            </div>`;
+        }).join('');
     } catch (error) {
         console.error('Failed to load recent telegrams:', error);
     }
@@ -115,42 +195,22 @@ async function loadUnknownDevices() {
         const container = document.getElementById('unknown-devices-list');
 
         if (devices.length === 0) {
-            container.innerHTML = `<p class="text-muted">${t('dashboard.no_unknown', 'No unknown devices detected')}</p>`;
+            container.innerHTML = `<p class="u-mut u-pad">${t('dashboard.no_unknown', 'No unknown devices detected')}</p>`;
             return;
         }
 
-        container.innerHTML = `
-            <div class="table-responsive">
-                <table class="table table-sm">
-                    <thead>
-                        <tr>
-                            <th>${t('table.address', 'Address')}</th>
-                            <th>${t('table.rorg', 'RORG')}</th>
-                            <th>${t('table.signal', 'Signal')}</th>
-                            <th>${t('table.count', 'Count')}</th>
-                            <th>${t('table.last_seen', 'Last Seen')}</th>
-                            <th>${t('table.action', 'Action')}</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        ${devices.map(d => `
-                            <tr>
-                                <td><code>${d.sender_id}</code></td>
-                                <td><span class="badge bg-primary">${d.rorg}</span></td>
-                                <td>${d.dbm ? d.dbm + ' dBm' : '<span class="text-muted">N/A</span>'}</td>
-                                <td>${d.count}</td>
-                                <td><small>${new Date(d.last_seen).toLocaleTimeString()}</small></td>
-                                <td>
-                                    <button class="btn btn-sm btn-outline-primary" onclick="addUnknownDevice('${d.sender_id}', '${d.rorg}')">
-                                        <i class="bi bi-plus"></i> ${t('table.add', 'Add')}
-                                    </button>
-                                </td>
-                            </tr>
-                        `).join('')}
-                    </tbody>
-                </table>
-            </div>
-        `;
+        container.innerHTML = `<table class="u-t"><thead><tr>
+            <th scope="col" style="width:40%">${t('table.address', 'Address')}</th>
+            <th scope="col" class="u-dt">${t('table.signal', 'Signal')}</th>
+            <th scope="col" class="u-dt">${t('table.last_seen', 'Last Seen')}</th>
+            <th scope="col" style="text-align:right"><span class="visually-hidden">${t('table.action', 'Action')}</span></th></tr></thead><tbody>
+            ${devices.map(d => `<tr>
+                <th scope="row"><span class="u-mono">${escapeHtml(d.sender_id)}</span><br>
+                    <small class="u-mut">${escapeHtml(d.rorg)}, ${t('table.count', 'Count')} ${escapeHtml(String(d.count))}<span class="u-ph">${d.dbm ? ', ' + escapeHtml(String(d.dbm)) + ' dBm' : ''}</span></small></th>
+                <td class="u-dt u-num">${d.dbm ? escapeHtml(String(d.dbm)) + ' dBm' : '<span class="u-mut">N/A</span>'}</td>
+                <td class="u-dt"><small>${escapeHtml(new Date(d.last_seen).toLocaleTimeString())}</small></td>
+                <td style="text-align:right"><button class="u-btn u-q" type="button" onclick="addUnknownDevice('${escapeHtml(d.sender_id)}', '${escapeHtml(d.rorg)}')"><i class="bi bi-plus"></i> ${t('table.add', 'Add')}</button></td>
+            </tr>`).join('')}</tbody></table>`;
     } catch (error) {
         console.error('Failed to load unknown devices:', error);
     }
@@ -159,6 +219,6 @@ function addUnknownDevice(senderId, rorg) {
     // Navigate to teach-in page and pre-fill the form
     navigateTo('teach-in');
     showManualEntry();
-    document.querySelector('[name="address"]').value = senderId;
-    document.querySelector('[name="rorg"]').value = rorg;
+    document.querySelector('#device-form [name="address"]').value = senderId;
+    document.querySelector('#device-form [name="rorg"]').value = rorg;
 }

@@ -27,6 +27,8 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     });
 
+    markNav('dashboard');
+
     // Load initial data
     initI18n().then(() => {
         loadStatus();
@@ -44,18 +46,8 @@ document.addEventListener('DOMContentLoaded', function() {
     document.getElementById('device-search')?.addEventListener('input', filterDevices);
     document.getElementById('profile-search')?.addEventListener('input', filterProfiles);
 
-    // Reset custom profile modal when closed
-    document.getElementById('customProfileModal')?.addEventListener('hidden.bs.modal', function() {
-        const form = document.getElementById('custom-profile-form');
-        form.reset();
-        delete form.dataset.editEepId;
-        document.querySelector('#customProfileModal .modal-title').textContent = t('modal.custom_profile_title', 'Create Custom EEP Profile');
-        // Clear HA mapping builder
-        document.getElementById('ha-mapping-rows').innerHTML = '';
-        document.getElementById('ha-mapping-empty').style.display = '';
-        // Reset text mode when modal closes
-        _resetHaTextMode();
-    });
+    // Profile editor: dirty tracking, live field check, navigation guard
+    initProfileEditor();
 });
 
 // Update derived sender ID when offset changes

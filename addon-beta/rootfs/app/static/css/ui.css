@@ -86,3 +86,53 @@ button.u-dev,button.u-way,button.u-tr{width:100%;text-align:left;background:none
 @media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
 .u-nav a,.u-nav a:hover,a.u-dev,a.u-way,.u-tree a{text-decoration:none}.u-nav a i{width:20px;text-align:center}.btn-warning{--bs-btn-bg:transparent;--bs-btn-border-color:var(--u-fline);--bs-btn-color:var(--u-ink);--bs-btn-hover-bg:var(--u-warnbg);--bs-btn-hover-border-color:var(--u-warn);--bs-btn-hover-color:var(--u-ink)}
 .d-contents{display:contents}.u-conn .u-r span{min-width:0}
+
+/* dashboard + settings: details chevron is an icon font glyph, phone-only hints hidden on desktop */
+.u-acc[open]>summary i.u-ch{transform:rotate(90deg)}.u-acc>summary i.u-ch{transition:transform .15s}
+.u-card>.u-acc:first-child{border-top:0}
+@media (min-width:768px){.u-ph{display:none}}
+
+/* devices: list without the gateway columns, details, edit form */
+@media (min-width:768px){.u-card:not(.u-one) .u-dev{grid-template-columns:minmax(0,1.8fr) minmax(0,1.1fr) minmax(0,.95fr) minmax(0,1.7fr) 130px}.u-one .u-dev{grid-template-columns:minmax(0,1.8fr) minmax(0,1.1fr) minmax(0,1.1fr)}}
+.u-dev .u-sta{min-width:0;overflow-wrap:anywhere}.u-dev .u-snd{min-width:0}
+.u-edit-head{display:none;flex-direction:column;gap:6px;padding:18px 20px 0}.u-edit-head a{font-size:14px}
+#device-form[data-edit-mode] .u-edit-head{display:flex}
+.u-eep{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.u-eep .form-label{font-weight:400;font-size:13px;color:var(--u-mut);margin-bottom:4px}
+#device-form:not([data-edit-mode]) #device-form-cancel,#device-form[data-edit-mode] #device-form-back{display:none}
+/* editing a device shows only the form, not the add-device ways and helps */
+#page-teach-in:has(#device-form[data-edit-mode]) .u-title:not(#device-edit-title),#page-teach-in:has(#device-form[data-edit-mode]) #teach-found,#page-teach-in:has(#device-form[data-edit-mode]) #teach-back,#page-teach-in:has(#device-form[data-edit-mode]) #multichannel-note,#page-teach-in:has(#device-form[data-edit-mode]) #step-2 h4{display:none}
+@media (max-width:767.98px){#device-form[data-edit-mode] .u-edit-head{display:none}}
+.u-dl dt{font-weight:400}@media (max-width:767.98px){.u-dl{grid-template-columns:128px minmax(0,1fr)}}
+.u-dev .u-rec{min-width:0;overflow:hidden;text-overflow:ellipsis}.u-dev .u-sig{max-width:100%}.u-dev .u-sig>span:nth-child(2){min-width:0;overflow:hidden;text-overflow:ellipsis}
+
+/* profiles: editor view with help panel, overlap marker in the bit bar */
+.u-th{font-size:14px}.u-th .u-n{margin-left:auto}
+.u-tree .eep-item.u-on{background:var(--u-accbg)}
+.u-by i.u-o{background:var(--u-bad);color:var(--u-on)}
+.u-help{overflow:hidden}.u-help .u-bd{padding:4px 20px 14px;font-size:14px}
+.u-hl{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px}
+#fields-check{align-items:flex-start}#fields-check span{min-width:0;overflow-wrap:anywhere}
+#profile-details h2{overflow-wrap:anywhere}
+#profile-details table td,#profile-details table th{overflow-wrap:anywhere}
+@media (min-width:768px){#profile-help{position:sticky;top:16px}}
+#page-profiles .u-pad{padding-top:18px;padding-bottom:18px}#page-profiles .u-tree .u-pad{padding-bottom:6px}
+.u-tree .eep-item.custom,.u-tree .eep-item.overridden{background:transparent}.u-tree .eep-item.u-on{background:var(--u-accbg)}
+.u-tree a span .badge{align-self:flex-start;margin-top:2px}
+/* mapping rows sit in a column narrower than the viewport: two fields per line, not six */
+#ha-mapping-rows .row>[class*="col-xl-"],#inline-mapping-rows .row>[class*="col-xl-"]{flex:0 0 auto;width:50%}
+#ha-mapping-rows .row>.col-xl-6,#inline-mapping-rows .row>.col-xl-6{width:100%}
+#fields-bits .u-by i{overflow:hidden;white-space:nowrap;font-size:10px;padding:0}
+
+/* add device: two-column fields, bullet lists, catalogue and help in the same look */
+.u-g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.u-hl{margin:4px 0 0;padding-left:18px;font-size:13px;color:var(--u-mut)}.u-way .u-x small{color:var(--u-mut)}
+#page-teach-in:has(#step-2.active) #step-1{display:none}
+#page-teach-in #teach-back{font-size:14px}
+.catalog-item{border-color:var(--u-fline);background:var(--u-card);color:var(--u-ink);min-height:56px}.catalog-item:hover{background:var(--u-bg)}.catalog-item.active{border-color:var(--u-acc);background:var(--u-accbg);box-shadow:none}
+.teach-fig figcaption{color:var(--u-mut);font-size:13px}.teach-details>summary{padding:10px 0}
+@media (max-width:767.98px){.u-g2{grid-template-columns:minmax(0,1fr)}}
+
+.u-tree a .u-tag{align-self:flex-start;flex-direction:row}
+.u-stk>*+*{margin-top:20px}
+.catalog-list{grid-template-columns:minmax(0,1fr)}.catalog-item{font-size:15px;width:100%}.catalog-item strong{font-weight:500}
+#teach-help-manual .teach-details{margin-bottom:0!important}

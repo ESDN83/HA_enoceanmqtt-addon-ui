@@ -10,6 +10,23 @@ let _haTextMode = false;
 let _inlineRowCounter = 0;
 let _haRowCounter = 0;
 
+// One row of the profile tree: id and description on two lines.
+function _treeItem(eepId, text, extraClass, indent) {
+    const a = document.createElement('a');
+    a.href = '#';
+    a.className = `eep-item ${extraClass || ''}`;
+    a.dataset.eep = eepId;
+    if (indent) a.style.paddingLeft = indent + 'px';
+    a.innerHTML = `<span><b class="u-mono" style="font-weight:500">${escapeHtml(eepId)}</b><small class="u-mut">${text}</small></span>`;
+    a.onclick = (e) => { e.preventDefault(); e.stopPropagation(); showProfileDetails(eepId); };
+    return a;
+}
+function _treeHead(html, count, cls) {
+    const h = document.createElement('div');
+    h.className = `u-th ${cls || ''}`;
+    h.innerHTML = `${html}${count != null ? `<small class="u-mut u-n">${count}</small>` : ''}`;
+    return h;
+}
 async function loadProfiles() {
     try {
         const response = await fetch(getApiUrl('/api/eep/tree'));
@@ -42,84 +59,76 @@ async function loadProfiles() {
             }
         }
 
-        // Show custom profiles section first (always expanded)
+        // Custom profiles first (always expanded)
         if (customProfiles.length > 0) {
-            const customSection = document.createElement('div');
-            customSection.className = 'mb-3 border-start border-warning border-3 ps-2';
-            customSection.innerHTML = `<strong class="text-warning"><i class="bi bi-star-fill"></i> <span data-i18n="eep.custom_profiles">Custom Profiles</span> (${customProfiles.length})</strong>`;
+            const sec = document.createElement('div');
+            sec.appendChild(_treeHead(`<b style="font-weight:500"><i class="bi bi-star-fill text-warning"></i> <span data-i18n="eep.custom_profiles">Custom Profiles</span></b>`, customProfiles.length));
             customProfiles.forEach(typeData => {
-                const typeDiv = document.createElement('div');
-                typeDiv.className = 'ms-3 eep-item custom';
-                typeDiv.style.cursor = 'pointer';
-                typeDiv.dataset.search = `${typeData.eep_id} ${typeData.description} custom`.toLowerCase();
-                typeDiv.innerHTML = `<i class="bi bi-file-earmark-fill text-warning"></i> ${typeData.eep_id} - ${typeData.description} ${profileSourceBadge(typeData)}`;
-                typeDiv.onclick = () => showProfileDetails(typeData.eep_id);
-                customSection.appendChild(typeDiv);
+                const badge = profileSourceBadge(typeData);
+                const item = _treeItem(typeData.eep_id, `${escapeHtml(typeData.description)} ${badge}`, 'custom');
+                item.dataset.search = `${typeData.eep_id} ${typeData.description} custom`.toLowerCase();
+                sec.appendChild(item);
             });
-            container.appendChild(customSection);
+            container.appendChild(sec);
         }
 
         // Bundled profiles the user removed: they stay removed, but can be
         // brought back here (ADR-0027).
         if (hiddenBundled.length > 0) {
-            const hiddenSection = document.createElement('div');
-            hiddenSection.className = 'mb-3 border-start border-secondary border-3 ps-2';
-            hiddenSection.innerHTML = `<strong class="text-muted"><i class="bi bi-eye-slash"></i> ${t('profile.hidden_bundled', 'Removed bundled profiles')} (${hiddenBundled.length})</strong>`;
+            const sec = document.createElement('div');
+            sec.appendChild(_treeHead(`<b style="font-weight:500"><i class="bi bi-eye-slash"></i> ${escapeHtml(t('profile.hidden_bundled', 'Removed bundled profiles'))}</b>`, hiddenBundled.length));
             hiddenBundled.forEach(h => {
                 const row = document.createElement('div');
-                row.className = 'ms-3 eep-item d-flex justify-content-between align-items-center';
+                row.className = 'u-th eep-item';
                 row.dataset.search = `${h.eep_id} ${h.description}`.toLowerCase();
-                row.innerHTML = `<span class="text-muted">${h.eep_id} - ${h.description}</span>
-                    <button class="btn btn-sm btn-outline-secondary" onclick="restoreBundledProfile('${h.eep_id}')">
-                        <i class="bi bi-arrow-counterclockwise"></i> ${t('profile.restore', 'Restore')}
+                row.innerHTML = `<span class="u-mut" style="min-width:0;overflow-wrap:anywhere">${escapeHtml(h.eep_id)} - ${escapeHtml(h.description)}</span>
+                    <button class="btn btn-sm btn-outline-secondary ms-auto" data-eep="${escapeHtml(h.eep_id)}" onclick="restoreBundledProfile(this.dataset.eep)">
+                        <i class="bi bi-arrow-counterclockwise"></i> ${escapeHtml(t('profile.restore', 'Restore'))}
                     </button>`;
-                hiddenSection.appendChild(row);
+                sec.appendChild(row);
             });
-            container.appendChild(hiddenSection);
+            container.appendChild(sec);
         }
 
-        // Show overridden profiles section (always expanded)
+        // Customized mappings of standard profiles (always expanded)
         if (overriddenProfiles.length > 0) {
-            const overriddenSection = document.createElement('div');
-            overriddenSection.className = 'mb-3 border-start border-success border-3 ps-2';
-            overriddenSection.innerHTML = `<strong class="text-success"><i class="bi bi-pencil-square"></i> <span data-i18n="eep.customized_mappings">Customized Mappings</span> (${overriddenProfiles.length})</strong>`;
+            const sec = document.createElement('div');
+            sec.appendChild(_treeHead(`<b style="font-weight:500"><i class="bi bi-pencil-square text-success"></i> <span data-i18n="eep.customized_mappings">Customized Mappings</span></b>`, overriddenProfiles.length));
             overriddenProfiles.forEach(typeData => {
-                const typeDiv = document.createElement('div');
-                typeDiv.className = 'ms-3 eep-item overridden';
-                typeDiv.style.cursor = 'pointer';
-                typeDiv.dataset.search = `${typeData.eep_id} ${typeData.description} customized mapping`.toLowerCase();
-                typeDiv.innerHTML = `<i class="bi bi-file-earmark-check text-success"></i> ${typeData.eep_id} - ${typeData.description}`;
-                typeDiv.onclick = () => showProfileDetails(typeData.eep_id);
-                overriddenSection.appendChild(typeDiv);
+                const item = _treeItem(typeData.eep_id, escapeHtml(typeData.description), 'overridden');
+                item.dataset.search = `${typeData.eep_id} ${typeData.description} customized mapping`.toLowerCase();
+                sec.appendChild(item);
             });
-            container.appendChild(overriddenSection);
+            container.appendChild(sec);
         }
 
-        // Show orphaned overrides warning (mappings for profiles that no longer exist)
+        // Orphaned overrides (mappings for profiles that no longer exist)
         if (orphanedOverrides.length > 0) {
-            const orphanedSection = document.createElement('div');
-            orphanedSection.className = 'mb-3 border-start border-danger border-3 ps-2';
-            orphanedSection.innerHTML = `<strong class="text-danger"><i class="bi bi-exclamation-triangle-fill"></i> <span data-i18n="eep.orphaned_mappings">Orphaned Mappings</span> (${orphanedOverrides.length})</strong>
-                <div class="text-danger small ms-3" data-i18n="eep.orphaned_hint">These mapping overrides reference EEP profiles that no longer exist in the current EEP.xml. Consider removing them.</div>`;
+            const sec = document.createElement('div');
+            sec.appendChild(_treeHead(`<b style="font-weight:500;color:var(--u-bad)"><i class="bi bi-exclamation-triangle-fill"></i> <span data-i18n="eep.orphaned_mappings">Orphaned Mappings</span></b>`, orphanedOverrides.length));
+            const hint = document.createElement('div');
+            hint.className = 'small px-3 py-2';
+            hint.style.color = 'var(--u-bad)';
+            hint.dataset.i18n = 'eep.orphaned_hint';
+            hint.textContent = 'These mapping overrides reference EEP profiles that no longer exist in the current EEP.xml. Consider removing them.';
+            sec.appendChild(hint);
             orphanedOverrides.forEach(item => {
-                const typeDiv = document.createElement('div');
-                typeDiv.className = 'ms-3 eep-item orphaned';
-                typeDiv.dataset.search = `${item.eep_id} orphaned`.toLowerCase();
-                typeDiv.innerHTML = `<i class="bi bi-file-earmark-x text-danger"></i> ${item.eep_id} <span class="text-danger small">(${t('eep.orphaned_profile_missing', 'profile not found')})</span>`;
-                orphanedSection.appendChild(typeDiv);
+                const row = document.createElement('div');
+                row.className = 'u-th eep-item orphaned';
+                row.dataset.search = `${item.eep_id} orphaned`.toLowerCase();
+                row.innerHTML = `<i class="bi bi-file-earmark-x" style="color:var(--u-bad)"></i> ${escapeHtml(item.eep_id)} <span class="small" style="color:var(--u-bad)">(${escapeHtml(t('eep.orphaned_profile_missing', 'profile not found'))})</span>`;
+                sec.appendChild(row);
             });
-            container.appendChild(orphanedSection);
+            container.appendChild(sec);
         }
 
         // Standard profiles (collapsed by default)
         for (const [rorg, rorgData] of Object.entries(tree)) {
             const rorgId = `rorg-${rorg}`;
             const rorgDiv = document.createElement('div');
-            rorgDiv.className = 'mb-1';
-
-            const rorgHeader = document.createElement('div');
+            const nTypes = Object.values(rorgData.funcs).reduce((n, f) => n + Object.keys(f.types).length, 0);
+            const rorgHeader = _treeHead(`<i class="bi bi-folder" id="icon-${rorgId}"></i><b style="font-weight:500">${escapeHtml(rorg)}</b> <span class="u-mut small">${escapeHtml(rorgData.description)}</span>`, nTypes);
             rorgHeader.style.cursor = 'pointer';
-            rorgHeader.innerHTML = `<strong><i class="bi bi-folder" id="icon-${rorgId}"></i> ${rorg} - ${rorgData.description}</strong>`;
             rorgHeader.onclick = () => toggleTreeNode(rorgId);
             rorgDiv.appendChild(rorgHeader);
 
@@ -130,11 +139,9 @@ async function loadProfiles() {
             for (const [func, funcData] of Object.entries(rorgData.funcs)) {
                 const funcId = `func-${rorg}-${func}`;
                 const funcDiv = document.createElement('div');
-                funcDiv.className = 'ms-3';
-
-                const funcHeader = document.createElement('div');
+                const funcHeader = _treeHead(`<i class="bi bi-folder2" id="icon-${funcId}"></i> FUNC ${escapeHtml(func)}`, null);
                 funcHeader.style.cursor = 'pointer';
-                funcHeader.innerHTML = `<i class="bi bi-folder2" id="icon-${funcId}"></i> FUNC ${func}`;
+                funcHeader.style.paddingLeft = '32px';
                 funcHeader.onclick = (e) => { e.stopPropagation(); toggleTreeNode(funcId); };
                 funcDiv.appendChild(funcHeader);
 
@@ -143,16 +150,11 @@ async function loadProfiles() {
                 funcContent.style.display = 'none'; // collapsed by default
 
                 for (const [type, typeData] of Object.entries(funcData.types)) {
-                    const typeDiv = document.createElement('div');
                     const itemClass = typeData.is_custom ? 'custom' : typeData.has_mapping_override ? 'overridden' : '';
-                    typeDiv.className = `ms-4 eep-item ${itemClass}`;
-                    typeDiv.style.cursor = 'pointer';
+                    const item = _treeItem(typeData.eep_id, escapeHtml(typeData.description), itemClass, 48);
                     // Include RORG + FUNC + TYPE descriptions for broader search matches
-                    typeDiv.dataset.search = `${rorg} ${rorgData.description} ${func} ${funcData.description || ''} ${typeData.eep_id} ${typeData.description}`.toLowerCase();
-                    const icon = typeData.is_custom ? 'bi-file-earmark-fill text-warning' : typeData.has_mapping_override ? 'bi-file-earmark-check text-success' : 'bi-file-earmark';
-                    typeDiv.innerHTML = `<i class="bi ${icon}"></i> ${typeData.eep_id} - ${typeData.description}`;
-                    typeDiv.onclick = (e) => { e.stopPropagation(); showProfileDetails(typeData.eep_id); };
-                    funcContent.appendChild(typeDiv);
+                    item.dataset.search = `${rorg} ${rorgData.description} ${func} ${funcData.description || ''} ${typeData.eep_id} ${typeData.description}`.toLowerCase();
+                    funcContent.appendChild(item);
                 }
 
                 funcDiv.appendChild(funcContent);
@@ -165,6 +167,9 @@ async function loadProfiles() {
 
         // Re-apply translations for dynamically created elements
         applyTranslations();
+
+        // Keep the selection marked after a reload of the tree
+        if (_selectedProfile) _markProfile(_selectedProfile);
 
         // Re-apply search filter if query is active
         const searchQuery = document.getElementById('profile-search').value;
@@ -184,10 +189,65 @@ function toggleTreeNode(nodeId) {
         }
     }
 }
+// Phone: the profile list and the detail are two screens (tree hidden when a profile is open).
+let _selectedProfile = null;
+function _markProfile(eepId) {
+    document.querySelectorAll('#eep-tree .eep-item').forEach(el => el.classList.toggle('u-on', el.dataset.eep === eepId));
+}
+function showProfileList() {
+    _selectedProfile = null;
+    _markProfile(null);
+    document.getElementById('profile-split').className = 'u-prof u-lst';
+    setTop(PAGE_TITLES.profiles);
+}
+async function _fetchDevices() {
+    try {
+        const r = await fetch(getApiUrl('/api/devices'));
+        const list = r.ok ? await r.json() : [];
+        return Array.isArray(list) ? list : [];
+    } catch (e) { return []; }
+}
+function _devicesOnEep(devices, eepId) {
+    const id = (eepId || '').toUpperCase();
+    return devices.filter(d => `${d.rorg}-${d.func}-${d.type}`.toUpperCase() === id);
+}
+function openProfileDevice(name) {
+    navigateTo('devices');
+    showDeviceDetail(name);
+}
+// "Telegram" cell: offset, size and what the values mean.
+function _fieldTelegram(f) {
+    const bits = `${t('profile.field_offset', 'Offset')} ${f.offset ?? '-'}, ${f.size ?? '-'} ${t('profile.bits', 'bits')}`;
+    let small = f.type || '';
+    if (Array.isArray(f.values) && f.values.length) {
+        small += ': ' + f.values.map(v => `${v.value} ${v.description || ''}`.trim()).join(', ');
+    } else if (f.scale_min != null && f.scale_max != null) {
+        small += `, ${f.scale_min} ${t('profile.to', 'to')} ${f.scale_max}${f.unit ? ' ' + f.unit : ''}`;
+    }
+    return `${escapeHtml(bits)}<br><small class="u-mut">${escapeHtml(small)}</small>`;
+}
+// "In Home Assistant" cell, with the advanced settings as before.
+function _fieldHa(config, anyMapping) {
+    if (!config) {
+        return `<span class="u-mut">${escapeHtml(anyMapping ? t('profile.no_entity', 'No entity') : t('profile.default_mapping', 'Default mapping'))}</span>`;
+    }
+    const sub = [];
+    if (config.device_class) sub.push(`${t('label.class', 'Class')} ${config.device_class}`);
+    if (config.icon) sub.push(config.icon);
+    if (config.unit_of_measurement) sub.push(config.unit_of_measurement);
+    if (config.state_class) sub.push(`${t('label.state', 'State')}: ${config.state_class}`);
+    if (config.entity_category) sub.push(`${t('label.category', 'Category')}: ${config.entity_category}`);
+    if (config.expire_after) sub.push(`${t('label.expire', 'Expire')}: ${config.expire_after}s`);
+    if (config.force_update) sub.push(t('label.force_update', 'Force Update'));
+    if (config.suggested_display_precision != null) sub.push(`${t('label.precision', 'Precision')}: ${config.suggested_display_precision}`);
+    return `${escapeHtml(config.component || 'sensor')}${config.name ? ` „${escapeHtml(config.name)}“` : ''}<br><small class="u-mut">${escapeHtml(sub.join(', '))}</small>`;
+}
 async function showProfileDetails(eepId) {
     try {
-        const response = await fetch(getApiUrl(`/api/eep/${eepId}`));
+        const [response, devices] = await Promise.all([fetch(getApiUrl(`/api/eep/${eepId}`)), _fetchDevices()]);
         const profile = await response.json();
+        if (!response.ok) throw new Error(profile.detail || response.status);
+        const pid = escapeHtml(profile.eep_id);
 
         const container = document.getElementById('profile-details');
         let actionsHtml = '';
@@ -200,20 +260,20 @@ async function showProfileDetails(eepId) {
                 ? {icon: 'bi-eye-slash', label: t('profile.remove', 'Remove')}
                 : {icon: 'bi-trash', label: t('profile.delete', 'Delete')};
             actionsHtml = `
-                <div class="mt-2">
-                    <button class="btn btn-sm btn-outline-primary me-2" onclick="editCustomProfile('${profile.eep_id}')">
-                        <i class="bi bi-pencil"></i> ${t('profile.edit', 'Edit Profile')}
+                <div class="d-flex flex-wrap gap-2">
+                    <button class="btn btn-outline-secondary" data-eep="${pid}" onclick="editCustomProfile(this.dataset.eep)">
+                        <i class="bi bi-pencil"></i> ${escapeHtml(t('profile.edit', 'Edit Profile'))}
                     </button>
-                    <button class="btn btn-sm btn-outline-danger" onclick="deleteCustomProfile('${profile.eep_id}', '${profile.source}')">
-                        <i class="bi ${del.icon}"></i> ${del.label}
+                    <button class="btn btn-outline-danger" data-eep="${pid}" data-source="${escapeHtml(profile.source)}" onclick="deleteCustomProfile(this.dataset.eep, this.dataset.source)">
+                        <i class="bi ${del.icon}"></i> ${escapeHtml(del.label)}
                     </button>
                 </div>
-                ${profile.bundled_newer ? `<div class="alert alert-info py-1 px-2 mt-2 small mb-0"><i class="bi bi-info-circle"></i> ${t('profile.bundled_newer', 'The app ships a newer version of this profile. Your version is kept; reset to the bundled version to use it.')}</div>` : ''}`;
+                ${profile.bundled_newer ? `<div class="alert alert-info py-1 px-2 mt-2 small mb-0"><i class="bi bi-info-circle"></i> ${escapeHtml(t('profile.bundled_newer', 'The app ships a newer version of this profile. Your version is kept; reset to the bundled version to use it.'))}</div>` : ''}`;
         } else {
             actionsHtml = `
-                <div class="mt-2">
-                    <button class="btn btn-sm btn-outline-secondary" onclick="forkStandardProfile('${profile.eep_id}')" title="${t('profile.fork_title', 'Create a custom copy to edit fields and mapping')}">
-                        <i class="bi bi-copy"></i> ${t('profile.fork', 'Fork as Custom Profile')}
+                <div class="d-flex flex-wrap gap-2">
+                    <button class="btn btn-outline-secondary" data-eep="${pid}" onclick="forkStandardProfile(this.dataset.eep)" title="${escapeHtml(t('profile.fork_title', 'Create a custom copy to edit fields and mapping'))}">
+                        <i class="bi bi-copy"></i> ${escapeHtml(t('profile.fork', 'Fork as Custom Profile'))}
                     </button>
                 </div>`;
         }
@@ -221,103 +281,98 @@ async function showProfileDetails(eepId) {
         // Determine effective mapping: override > ha_mapping > none
         const effectiveMapping = profile.mapping_override || profile.ha_mapping || {};
         const hasOverride = profile.has_mapping_override === true;
-        const hasMapping = Object.keys(effectiveMapping).length > 0;
+        // Without one of its own the device gets the app's default entities
+        const shownMapping = Object.keys(effectiveMapping).length ? effectiveMapping : (profile.default_mapping || {});
+        const hasMapping = Object.keys(shownMapping).length > 0;
 
-        // Build HA mapping display
-        let haMappingHtml = '<hr>';
-        haMappingHtml += `<div class="d-flex justify-content-between align-items-center mb-2">
-            <h6 class="mb-0"><i class="bi bi-house-gear"></i> ${t('mapping_editor.ha_mapping', 'HA Entity Mapping')}
-                ${hasOverride ? `<span class="badge bg-info ms-2">${t('mapping_editor.customized_badge', 'Customized')}</span>` : ''}
-            </h6>
-            <div>
-                ${hasOverride && !profile.is_custom ? `<button class="btn btn-sm btn-outline-warning me-1" onclick="resetMappingOverride('${profile.eep_id}')" title="${t('mapping_editor.reset', 'Reset')}">
-                    <i class="bi bi-arrow-counterclockwise"></i> ${t('mapping_editor.reset', 'Reset')}
+        // One row per telegram field, plus mapping rows whose shortcut is no field
+        const known = new Set();
+        let rows = (profile.fields || []).map(f => {
+            known.add(f.shortcut);
+            return `<tr><th scope="row"><span class="u-mono">${escapeHtml(f.shortcut || '?')}</span><br><small class="u-mut">${escapeHtml(f.description || t('profile.no_description', 'No description'))}</small></th>
+                <td>${_fieldTelegram(f)}</td><td>${_fieldHa(shownMapping[f.shortcut], hasMapping)}</td></tr>`;
+        });
+        Object.entries(shownMapping).forEach(([shortcut, config]) => {
+            if (known.has(shortcut)) return;
+            rows.push(`<tr><th scope="row"><span class="u-mono">${escapeHtml(shortcut)}</span></th><td class="u-mut">-</td><td>${_fieldHa(config, true)}</td></tr>`);
+        });
+        const table = rows.length
+            ? `<table class="u-t"><thead><tr><th scope="col" style="width:26%">${escapeHtml(t('profile.col_field', 'Field'))}</th><th scope="col" style="width:32%">${escapeHtml(t('profile.col_telegram', 'In the telegram'))}</th><th scope="col" style="width:42%">${escapeHtml(t('profile.col_ha', 'In Home Assistant'))}</th></tr></thead><tbody>${rows.join('')}</tbody></table>`
+            : `<p class="text-muted">${escapeHtml(t('profile.no_fields', 'No field definitions'))}</p>`;
+
+        // HA mapping header with customize/reset, then the inline editor (hidden by default)
+        let haMappingHtml = `<div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <strong><i class="bi bi-house-gear"></i> ${escapeHtml(t('mapping_editor.ha_mapping', 'HA Entity Mapping'))}
+                ${hasOverride ? `<span class="u-tag ms-2">${escapeHtml(t('mapping_editor.customized_badge', 'Customized'))}</span>` : ''}
+            </strong>
+            <div class="d-flex gap-2">
+                ${hasOverride && !profile.is_custom ? `<button class="btn btn-outline-warning" data-eep="${pid}" onclick="resetMappingOverride(this.dataset.eep)" title="${escapeHtml(t('mapping_editor.reset', 'Reset'))}">
+                    <i class="bi bi-arrow-counterclockwise"></i> ${escapeHtml(t('mapping_editor.reset', 'Reset'))}
                 </button>` : ''}
-                <button class="btn btn-sm btn-outline-primary" onclick="openMappingEditor('${profile.eep_id}')">
-                    <i class="bi bi-pencil"></i> ${t('mapping_editor.customize', 'Customize')}
+                <button class="btn btn-outline-secondary" data-eep="${pid}" onclick="openMappingEditor(this.dataset.eep)">
+                    <i class="bi bi-pencil"></i> ${escapeHtml(t('mapping_editor.customize', 'Customize'))}
                 </button>
             </div>
-        </div>`;
-
-        if (hasMapping) {
-            haMappingHtml += Object.entries(effectiveMapping).map(([shortcut, config]) => {
-                const mainFields = [];
-                if (config.name) mainFields.push(`${t('label.name', 'Name')}: ${config.name}`);
-                if (config.device_class) mainFields.push(`${t('label.class', 'Class')}: ${config.device_class}`);
-                if (config.icon) mainFields.push(`${t('label.icon', 'Icon')}: ${config.icon}`);
-                if (config.unit_of_measurement) mainFields.push(`${t('label.unit', 'Unit')}: ${config.unit_of_measurement}`);
-
-                const advancedFields = [];
-                if (config.state_class) advancedFields.push(`${t('label.state', 'State')}: ${config.state_class}`);
-                if (config.entity_category) advancedFields.push(`${t('label.category', 'Category')}: ${config.entity_category}`);
-                if (config.expire_after) advancedFields.push(`${t('label.expire', 'Expire')}: ${config.expire_after}s`);
-                if (config.force_update) advancedFields.push(t('label.force_update', 'Force Update'));
-                if (config.suggested_display_precision != null) advancedFields.push(`${t('label.precision', 'Precision')}: ${config.suggested_display_precision}`);
-
-                return `<div class="border rounded p-2 mb-2 bg-body-secondary">
-                    <div class="d-flex justify-content-between">
-                        <strong>${shortcut}</strong>
-                        <span class="badge bg-primary">${config.component || 'sensor'}</span>
-                    </div>
-                    <small>${mainFields.join(' | ')}</small>
-                    ${advancedFields.length ? `<br><small class="text-info">${advancedFields.join(' | ')}</small>` : ''}
-                </div>`;
-            }).join('');
-        } else {
-            haMappingHtml += `<p class="text-muted small"><i class="bi bi-info-circle"></i> ${t('mapping_editor.no_mapping', 'No HA mapping defined. Click "Customize" to create one.')}</p>`;
-        }
-
-        // Inline mapping editor (hidden by default)
-        haMappingHtml += `
+        </div>
+        ${hasMapping ? '' : `<p class="text-muted small mt-2 mb-0"><i class="bi bi-info-circle"></i> ${escapeHtml(t('mapping_editor.no_mapping', 'No HA mapping defined. Click "Customize" to create one.'))}</p>`}
         <div id="inline-mapping-editor" style="display:none;" class="mt-3 border rounded p-3 bg-body-tertiary">
             <div class="d-flex justify-content-between align-items-center mb-2">
-                <h6 class="mb-0"><i class="bi bi-sliders"></i> ${t('mapping_editor.title', 'Mapping Editor')}</h6>
+                <h6 class="mb-0"><i class="bi bi-sliders"></i> ${escapeHtml(t('mapping_editor.title', 'Mapping Editor'))}</h6>
                 <button class="btn btn-sm btn-outline-secondary" id="inline-mode-toggle" onclick="toggleInlineMappingMode()">
-                    <i class="bi bi-code-slash"></i> ${t('mapping_editor.text_mode', 'Text Mode')}
+                    <i class="bi bi-code-slash"></i> ${escapeHtml(t('mapping_editor.text_mode', 'Text Mode'))}
                 </button>
             </div>
             <div id="inline-mapping-visual">
-                <p class="text-muted small mb-2">${t('mapping_editor.define_hint', 'Define how EEP fields map to Home Assistant entities. Shortcut must match a telegram field name.')}</p>
+                <p class="text-muted small mb-2">${escapeHtml(t('mapping_editor.define_hint', 'Define how EEP fields map to Home Assistant entities. Shortcut must match a telegram field name.'))}</p>
                 <div id="inline-mapping-rows"></div>
-                <div id="inline-mapping-empty" class="text-muted small mb-2" style="display:none;">${t('mapping_editor.no_rows', 'No mappings defined. Click "Add Row" to start.')}</div>
+                <div id="inline-mapping-empty" class="text-muted small mb-2" style="display:none;">${escapeHtml(t('mapping_editor.no_rows', 'No mappings defined. Click "Add Row" to start.'))}</div>
                 <div class="d-flex gap-2 mt-2">
                     <button class="btn btn-sm btn-outline-secondary" onclick="addInlineMappingRow()">
-                        <i class="bi bi-plus"></i> ${t('mapping_editor.add_row', 'Add Row')}
+                        <i class="bi bi-plus"></i> ${escapeHtml(t('mapping_editor.add_row', 'Add Row'))}
                     </button>
-                    <button class="btn btn-sm btn-outline-secondary" onclick="prefillMappingFromFields('${profile.eep_id}')">
-                        <i class="bi bi-magic"></i> ${t('mapping_editor.autofill', 'Auto-fill from Fields')}
+                    <button class="btn btn-sm btn-outline-secondary" data-eep="${pid}" onclick="prefillMappingFromFields(this.dataset.eep)">
+                        <i class="bi bi-magic"></i> ${escapeHtml(t('mapping_editor.autofill', 'Auto-fill from Fields'))}
                     </button>
                 </div>
             </div>
             <div id="inline-mapping-text" style="display:none;">
-                <p class="text-muted small mb-2">${t('mapping_editor.text_hint', 'Edit mapping as YAML. Any valid MQTT discovery field can be used (state_class, expire_after, etc.).')}</p>
+                <p class="text-muted small mb-2">${escapeHtml(t('mapping_editor.text_hint', 'Edit mapping as YAML. Any valid MQTT discovery field can be used (state_class, expire_after, etc.).'))}</p>
                 <textarea id="inline-mapping-yaml" class="form-control form-control-sm font-monospace" rows="14" spellcheck="false"></textarea>
             </div>
             <div class="d-flex gap-2 mt-2">
                 <div class="ms-auto">
-                    <button class="btn btn-sm btn-outline-secondary me-1" onclick="closeMappingEditor()">${t('mapping_editor.cancel', 'Cancel')}</button>
-                    <button class="btn btn-sm btn-primary" onclick="saveMappingOverride('${profile.eep_id}')">
-                        <i class="bi bi-check-lg"></i> ${t('mapping_editor.save', 'Save Mapping')}
+                    <button class="btn btn-sm btn-outline-secondary me-1" onclick="closeMappingEditor()">${escapeHtml(t('mapping_editor.cancel', 'Cancel'))}</button>
+                    <button class="btn btn-sm btn-primary" data-eep="${pid}" onclick="saveMappingOverride(this.dataset.eep)">
+                        <i class="bi bi-check-lg"></i> ${escapeHtml(t('mapping_editor.save', 'Save Mapping'))}
                     </button>
                 </div>
             </div>
         </div>`;
 
+        const badges = profile.is_custom
+            ? `<span class="u-tag">${escapeHtml(t('profile.custom', 'Custom Profile'))}</span> ${profileSourceBadge(profile)}`
+            : `<span class="u-tag">${escapeHtml(t('profile.standard', 'Standard Profile'))}</span>`;
         container.innerHTML = `
-            <h5>${profile.eep_id}</h5>
-            <p>${profile.description}</p>
-            ${profile.is_custom ? `<span class="badge bg-warning">${t('profile.custom', 'Custom Profile')}</span> ${profileSourceBadge(profile)}` : `<span class="badge bg-secondary">${t('profile.standard', 'Standard Profile')}</span>`}
-            ${actionsHtml}
-            <hr>
-            <h6>${t('profile.telegram_fields', 'Telegram Fields')}</h6>
-            ${profile.fields.length ? profile.fields.map(f => `
-                <div class="border rounded p-2 mb-2">
-                    <strong>${f.shortcut || '?'}</strong> - ${f.description || t('profile.no_description', 'No description')}<br>
-                    <small>${t('profile.field_offset', 'Offset')}: ${f.offset ?? '-'}, ${t('profile.field_size', 'Size')}: ${f.size ?? '-'} bits, ${t('profile.field_type', 'Type')}: ${f.type || '-'}</small>
-                </div>
-            `).join('') : `<p class="text-muted">${t('profile.no_fields', 'No field definitions')}</p>`}
-            ${haMappingHtml}
-        `;
+            <div class="d-flex flex-column gap-3">
+                <div><h2 style="font-size:20px" class="mb-1">${escapeHtml(profile.description)}</h2>
+                    <span class="u-mono u-mut">${pid}</span> ${badges}</div>
+                ${actionsHtml}
+                ${table}
+                ${haMappingHtml}
+            </div>`;
+
+        // "Used by": devices with this profile
+        const users = _devicesOnEep(devices, profile.eep_id);
+        const usedBy = document.getElementById('profile-usedby');
+        usedBy.style.display = '';
+        usedBy.innerHTML = `<div class="u-pad d-flex flex-column gap-2"><strong>${escapeHtml(t('profile.used_by', 'Used by'))}</strong>` + (users.length
+            ? users.map(d => `<div><a href="#" data-name="${escapeHtml(d.name)}" onclick="openProfileDevice(this.dataset.name); return false;">${escapeHtml(d.name)}</a>${d.room ? ` <span class="u-mut">${escapeHtml(d.room)}</span>` : ''}</div>`).join('')
+            : `<span class="u-mut">${escapeHtml(t('profile.used_by_none', 'No device uses this profile yet.'))}</span>`) + `</div>`;
+
+        _selectedProfile = profile.eep_id;
+        _markProfile(profile.eep_id);
+        document.getElementById('profile-split').className = 'u-prof u-sel';
+        setTop(profile.eep_id, showProfileList);
     } catch (error) {
         showToast(t('profiles.details_failed', 'Failed to load profile details'), 'danger');
     }
@@ -716,6 +771,40 @@ function collectInlineMapping() {
     if (!valid) return undefined;
     return mapping;
 }
+// Guess component, device class and unit of a field from its description.
+function _guessMapping(field) {
+    // Guess component from field description/type
+    let component = 'sensor';
+    const desc = (field.description || '').toLowerCase();
+    if (desc.includes('switch') || desc.includes('button') || desc.includes('rocker')) component = 'binary_sensor';
+    if (desc.includes('alarm') || desc.includes('contact') || desc.includes('occupancy')) component = 'binary_sensor';
+    // Guess device class
+    let dc = '';
+    if (desc.includes('temperature') || desc.includes('temp')) dc = 'temperature';
+    else if (desc.includes('humidity')) dc = 'humidity';
+    else if (desc.includes('illumina') || desc.includes('lux')) dc = 'illuminance';
+    else if (desc.includes('voltage')) dc = 'voltage';
+    else if (desc.includes('current') && !desc.includes('currently')) dc = 'current';
+    else if (desc.includes('power') || desc.includes('watt')) dc = 'power';
+    else if (desc.includes('energy')) dc = 'energy';
+    else if (desc.includes('pressure')) dc = 'pressure';
+    else if (desc.includes('battery')) dc = 'battery';
+    else if (desc.includes('motion')) { dc = 'motion'; component = 'binary_sensor'; }
+    else if (desc.includes('window')) { dc = 'window'; component = 'binary_sensor'; }
+    else if (desc.includes('door')) { dc = 'door'; component = 'binary_sensor'; }
+    // Guess unit
+    let unit = '';
+    if (dc === 'temperature') unit = '°C';
+    else if (dc === 'humidity') unit = '%';
+    else if (dc === 'illuminance') unit = 'lx';
+    else if (dc === 'voltage') unit = 'V';
+    else if (dc === 'current') unit = 'A';
+    else if (dc === 'power') unit = 'W';
+    else if (dc === 'energy') unit = 'kWh';
+    else if (dc === 'pressure') unit = 'hPa';
+    else if (dc === 'battery') unit = '%';
+    return {component, dc, unit};
+}
 async function prefillMappingFromFields(eepId) {
     try {
         const resp = await fetch(getApiUrl(`/api/eep/${eepId}`));
@@ -729,37 +818,7 @@ async function prefillMappingFromFields(eepId) {
             for (const field of profile.fields) {
                 const shortcut = field.shortcut || '';
                 if (!shortcut) continue;
-                // Guess component from field description/type
-                let component = 'sensor';
-                const desc = (field.description || '').toLowerCase();
-                if (desc.includes('switch') || desc.includes('button') || desc.includes('rocker')) component = 'binary_sensor';
-                if (desc.includes('alarm') || desc.includes('contact') || desc.includes('occupancy')) component = 'binary_sensor';
-                // Guess device class
-                let dc = '';
-                if (desc.includes('temperature') || desc.includes('temp')) dc = 'temperature';
-                else if (desc.includes('humidity')) dc = 'humidity';
-                else if (desc.includes('illumina') || desc.includes('lux')) dc = 'illuminance';
-                else if (desc.includes('voltage')) dc = 'voltage';
-                else if (desc.includes('current') && !desc.includes('currently')) dc = 'current';
-                else if (desc.includes('power') || desc.includes('watt')) dc = 'power';
-                else if (desc.includes('energy')) dc = 'energy';
-                else if (desc.includes('pressure')) dc = 'pressure';
-                else if (desc.includes('battery')) dc = 'battery';
-                else if (desc.includes('motion')) { dc = 'motion'; component = 'binary_sensor'; }
-                else if (desc.includes('window')) { dc = 'window'; component = 'binary_sensor'; }
-                else if (desc.includes('door')) { dc = 'door'; component = 'binary_sensor'; }
-                // Guess unit
-                let unit = '';
-                if (dc === 'temperature') unit = '°C';
-                else if (dc === 'humidity') unit = '%';
-                else if (dc === 'illuminance') unit = 'lx';
-                else if (dc === 'voltage') unit = 'V';
-                else if (dc === 'current') unit = 'A';
-                else if (dc === 'power') unit = 'W';
-                else if (dc === 'energy') unit = 'kWh';
-                else if (dc === 'pressure') unit = 'hPa';
-                else if (dc === 'battery') unit = '%';
-
+                const {component, dc, unit} = _guessMapping(field);
                 addInlineMappingRow(shortcut, component, field.description || '', dc, '', unit);
             }
             showToast(t('mapping_editor.prefilled', 'Fields pre-filled from EEP profile'), 'success');
@@ -814,8 +873,8 @@ async function resetMappingOverride(eepId) {
     }
 }
 function profileSourceBadge(p) {
-    if (p.source === 'bundled') return `<span class="badge bg-secondary">${t('profile.bundled', 'bundled')}</span>`;
-    if (p.source === 'bundled_modified') return `<span class="badge bg-info">${t('profile.bundled_modified', 'bundled, edited')}</span>`;
+    if (p.source === 'bundled') return `<span class="u-tag">${t('profile.bundled', 'bundled')}</span>`;
+    if (p.source === 'bundled_modified') return `<span class="u-tag">${t('profile.bundled_modified', 'bundled, edited')}</span>`;
     return '';
 }
 async function deleteCustomProfile(eepId, source) {
@@ -833,7 +892,9 @@ async function deleteCustomProfile(eepId, source) {
             throw new Error(errData?.detail || `Server error (${response.status})`);
         }
         const result = await response.json().catch(() => ({}));
-        document.getElementById('profile-details').innerHTML = `<p class="text-muted">${t('profiles.select_hint', 'Select a profile to view details')}</p>`;
+        document.getElementById('profile-details').innerHTML = `<p class="text-muted mb-0">${t('profiles.select_hint', 'Select a profile to view details')}</p>`;
+        document.getElementById('profile-usedby').style.display = 'none';
+        showProfileList();
         loadProfiles();
         const done = result.status === 'reset' ? t('profile.reset_done', 'Profile reset to the bundled version')
             : result.status === 'hidden' ? t('profile.removed', 'Profile removed')
@@ -869,7 +930,7 @@ async function editCustomProfile(eepId) {
         // Reset text mode before populating
         _resetHaTextMode();
 
-        // Populate the modal form with existing data
+        // Populate the form with existing data
         const form = document.getElementById('custom-profile-form');
         form.querySelector('[name="rorg"]').value = profile.rorg;
         form.querySelector('[name="func"]').value = profile.func;
@@ -885,11 +946,7 @@ async function editCustomProfile(eepId) {
         // Mark as editing (store original eep_id)
         form.dataset.editEepId = eepId;
 
-        // Update modal title
-        document.querySelector('#customProfileModal .modal-title').textContent = `Edit Custom Profile: ${eepId}`;
-
-        // Show modal
-        new bootstrap.Modal(document.getElementById('customProfileModal')).show();
+        await _openProfileEditor(null, `${t('profile.edit', 'Edit Profile')}: ${eepId}`);
     } catch (error) {
         showToast(t('profile.load_edit_failed', 'Failed to load profile for editing'), 'danger');
     }
@@ -906,7 +963,7 @@ async function forkStandardProfile(eepId) {
         // Reset text mode before populating
         _resetHaTextMode();
 
-        // Populate the modal form with standard profile data
+        // Populate the form with standard profile data
         const form = document.getElementById('custom-profile-form');
         form.reset();
         delete form.dataset.editEepId;
@@ -922,11 +979,7 @@ async function forkStandardProfile(eepId) {
         const effectiveMapping = mappingData.mapping || {};
         populateHaMapping(effectiveMapping);
 
-        // Update modal title
-        document.querySelector('#customProfileModal .modal-title').textContent = `${t('modal.fork_title', 'Fork Standard Profile')}: ${eepId}`;
-
-        // Show modal
-        new bootstrap.Modal(document.getElementById('customProfileModal')).show();
+        await _openProfileEditor(null, `${t('modal.fork_title', 'Fork Standard Profile')}: ${eepId}`);
     } catch (error) {
         showToast(t('profile.load_fork_failed', 'Failed to load profile for forking'), 'danger');
     }
@@ -1165,15 +1218,13 @@ async function saveCustomProfile() {
     }
 
     try {
-        let fields = [];
-        const fieldsText = (formData.get('fields') || '').trim();
-        if (fieldsText) {
-            fields = JSON.parse(fieldsText);
-            if (!Array.isArray(fields)) {
-                showToast(t('toast.fields_json_array', 'Fields must be a JSON array'), 'danger');
-                return;
-            }
+        // JSON as before; a YAML list is accepted and saved as the same JSON data
+        const parsed = parseFieldsText(formData.get('fields'));
+        if (parsed.error) {
+            showToast(parsed.error, 'danger');
+            return;
         }
+        const fields = parsed.fields;
 
         // Collect HA mapping from builder (visual or text mode)
         const haMapping = getHaMappingData();
@@ -1212,13 +1263,7 @@ async function saveCustomProfile() {
             throw new Error(detail);
         }
 
-        bootstrap.Modal.getInstance(document.getElementById('customProfileModal')).hide();
-        form.reset();
-        delete form.dataset.editEepId;
-        document.querySelector('#customProfileModal .modal-title').textContent = t('modal.custom_profile_title', 'Create Custom EEP Profile');
-        // Clear HA mapping rows
-        document.getElementById('ha-mapping-rows').innerHTML = '';
-        document.getElementById('ha-mapping-empty').style.display = '';
+        closeProfileEditor();
         loadProfiles();
         showToast(editEepId ? t('modal.profile_updated', 'Custom profile updated') : t('modal.profile_saved', 'Custom profile created'), 'success');
         // Show the profile details (use editEepId for updates, compute from form for new)
@@ -1245,6 +1290,8 @@ function filterProfiles() {
     // Hide everything inside the container first
     Array.from(container.children).forEach(child => child.style.display = 'none');
     allItems.forEach(item => item.style.display = 'none');
+    // FUNC groups without a match stay hidden too (their header is no item)
+    container.querySelectorAll('[id^="rorg-"] > div').forEach(el => el.style.display = 'none');
     container.querySelectorAll('[id^="rorg-"], [id^="func-"]').forEach(el => {
         el.style.display = 'none';
     });
@@ -1264,4 +1311,348 @@ function filterProfiles() {
             }
         }
     });
+}
+
+// === Profile editor (a view inside the profiles page, not a modal) ===
+let _profileEditorDirty = false;
+let _profileDevices = [];
+
+function _profileEditorOpen() {
+    const v = document.getElementById('profile-editor-view');
+    return !!v && v.style.display !== 'none';
+}
+function _profileForm() { return document.getElementById('custom-profile-form'); }
+
+async function _openProfileEditor(titleKey, titleText) {
+    const el = document.getElementById('profile-editor-title');
+    if (titleKey) { el.dataset.i18n = titleKey; titleText = t(titleKey, 'Create Custom EEP Profile'); }
+    else delete el.dataset.i18n;
+    el.textContent = titleText;
+    document.getElementById('profile-list-view').style.display = 'none';
+    document.getElementById('profile-editor-view').style.display = '';
+    setTop(titleText, leaveProfileEditor);
+    window.scrollTo(0, 0);
+    _profileDevices = await _fetchDevices();
+    updateFieldsCheck();
+    updateProfileSaveNote();
+    _profileEditorDirty = false;
+}
+function newCustomProfile() {
+    const form = _profileForm();
+    form.reset();
+    delete form.dataset.editEepId;
+    _resetHaTextMode();
+    populateHaMapping({});
+    _openProfileEditor('modal.custom_profile_title');
+}
+function closeProfileEditor() {
+    const form = _profileForm();
+    form.reset();
+    delete form.dataset.editEepId;
+    document.getElementById('ha-mapping-rows').innerHTML = '';
+    document.getElementById('ha-mapping-empty').style.display = '';
+    _resetHaTextMode();
+    document.getElementById('profile-paste-card').style.display = 'none';
+    document.getElementById('profile-paste').value = '';
+    document.getElementById('profile-paste-msg').textContent = '';
+    _profileEditorDirty = false;
+    document.getElementById('profile-editor-view').style.display = 'none';
+    document.getElementById('profile-list-view').style.display = '';
+    if (_selectedProfile) setTop(_selectedProfile, showProfileList); else setTop(PAGE_TITLES.profiles);
+    window.scrollTo(0, 0);
+}
+// Leave the editor; asks first when there are unsaved changes.
+function leaveProfileEditor(after) {
+    const go = () => { closeProfileEditor(); if (typeof after === 'function') after(); };
+    if (!_profileEditorDirty) return go();
+    showConfirmDialog(
+        t('editor.discard_title', 'Discard changes?'),
+        escapeHtml(t('editor.discard_body', 'Your changes to this profile are not saved.')),
+        t('editor.discard', 'Discard'), 'btn-danger', go);
+}
+function initProfileEditor() {
+    const form = _profileForm();
+    if (!form) return;
+    // Any edit, also inside the generated mapping rows (events bubble)
+    form.addEventListener('input', () => { _profileEditorDirty = true; });
+    form.addEventListener('change', () => { _profileEditorDirty = true; });
+    form.querySelector('[name="fields"]').addEventListener('input', updateFieldsCheck);
+    ['rorg', 'func', 'type'].forEach(n => form.querySelector(`[name="${n}"]`).addEventListener('input', updateProfileSaveNote));
+    // Menu clicks while editing must not lose work silently
+    const orig = window.navigateTo;
+    window.navigateTo = function(page) {
+        if (!_profileEditorOpen()) return orig(page);
+        leaveProfileEditor(() => orig(page));
+    };
+}
+
+// --- fields text: JSON as before, a YAML list is accepted too ---
+function parseFieldsText(text) {
+    text = (text || '').trim();
+    if (!text) return {fields: []};
+    let data, yaml = false;
+    try {
+        data = JSON.parse(text);
+    } catch (je) {
+        if (!_isJsYamlAvailable()) return {error: je.message};
+        try { data = jsyaml.load(text); yaml = true; } catch (ye) { return {error: je.message}; }
+    }
+    if (!Array.isArray(data)) return {error: t('toast.fields_json_array', 'Fields must be a JSON array')};
+    return {fields: data, yaml};
+}
+
+// --- live check under the fields: validity, overlaps, bits per byte ---
+function _byteCount(rorg, fields) {
+    let need = 1;
+    fields.forEach(f => {
+        if (Number.isFinite(+f.offset) && Number.isFinite(+f.size)) need = Math.max(need, Math.ceil((+f.offset + +f.size) / 8));
+    });
+    const base = rorg === 'A5' ? 4 : (rorg === 'F6' || rorg === 'D5') ? 1 : 1;
+    return Math.max(base, need);
+}
+function updateFieldsCheck() {
+    const form = _profileForm();
+    const check = document.getElementById('fields-check');
+    const bitsEl = document.getElementById('fields-bits');
+    if (!form || !check) return;
+    const rorg = (form.querySelector('[name="rorg"]').value || '').trim().toUpperCase().replace('0X', '');
+    const parsed = parseFieldsText(form.querySelector('[name="fields"]').value);
+    const icon = (cls, col) => `<i class="bi ${cls}" style="color:${col}"></i>`;
+    if (parsed.error) {
+        check.innerHTML = `${icon('bi-x-circle-fill', 'var(--u-bad)')}<span>${escapeHtml(t('editor.invalid_json', 'Not valid JSON'))}: ${escapeHtml(parsed.error)}</span>`;
+        bitsEl.innerHTML = '';
+        return;
+    }
+    const fields = parsed.fields;
+    if (!fields.length) {
+        check.innerHTML = `<span class="u-mut">${escapeHtml(t('editor.no_fields_yet', 'No fields yet. Without fields the profile decodes nothing.'))}</span>`;
+        bitsEl.innerHTML = '';
+        return;
+    }
+    const warn = [];
+    const nBytes = _byteCount(rorg, fields.filter(f => f && typeof f === 'object'));
+    const owner = new Array(nBytes * 8).fill(null);
+    const overlap = new Set();
+    const names = [];
+    fields.forEach((f, i) => {
+        if (!f || typeof f !== 'object') { warn.push(t('editor.field_not_object', 'Entry {n} is not an object').replace('{n}', i + 1)); return; }
+        const sc = f.shortcut ? String(f.shortcut) : `#${i + 1}`;
+        const off = +f.offset, size = +f.size;
+        if (!f.shortcut) warn.push(t('editor.field_no_shortcut', 'Field {n} has no shortcut').replace('{n}', i + 1));
+        if (!Number.isFinite(off) || !Number.isFinite(size) || size < 1 || f.offset == null || f.size == null) {
+            warn.push(t('editor.field_no_pos', 'Field {f} needs offset and size').replace('{f}', sc));
+            return;
+        }
+        names.push(`${sc} ${t('editor.at_offset', 'at offset')} ${off}`);
+        for (let b = off; b < off + size; b++) {
+            if (owner[b] !== null && owner[b] !== sc) overlap.add(`${owner[b]} / ${sc}`);
+            else owner[b] = sc;
+        }
+    });
+    overlap.forEach(o => warn.push(t('editor.overlap', 'Overlap: {a}').replace('{a}', o)));
+    const n = fields.length;
+    const head = `${n} ${n === 1 ? t('editor.field_one', 'field') : t('editor.field_many', 'fields')}: ${names.slice(0, 6).join(', ')}${names.length > 6 ? ', ...' : ''}`;
+    check.innerHTML = warn.length
+        ? `${icon('bi-exclamation-triangle-fill', 'var(--u-warn)')}<span>${escapeHtml(head)}. ${escapeHtml(warn.join('. '))}</span>`
+        : `${icon('bi-check-circle-fill', 'var(--u-ok)')}<span>${escapeHtml(head)}</span>`;
+
+    // Bit bar: one row of 8 per byte; the LRN bit of A5 is offset 28
+    let html = '';
+    for (let by = 0; by < nBytes; by++) {
+        let cells = '';
+        for (let bit = 0; bit < 8; bit++) {
+            const o = by * 8 + bit;
+            const sc = owner[o];
+            const lrn = rorg === 'A5' && o === 28;
+            const clash = sc && [...overlap].some(x => x.split(' / ').includes(sc));
+            const first = sc && owner[o - 1] !== sc;
+            const cls = [sc ? 'u-u' : '', lrn ? 'u-l' : '', clash ? 'u-o' : ''].filter(Boolean).join(' ');
+            const title = lrn ? `${t('editor.lrn_bit', 'Learn bit')}${sc ? ': ' + sc : ''}` : (sc || '');
+            cells += `<i class="${cls}" title="${escapeHtml(title)}">${first ? escapeHtml(String(sc).slice(0, 3)) : (lrn && !sc ? 'L' : '')}</i>`;
+        }
+        const label = (rorg === 'A5' || rorg === 'F6' || rorg === 'D5') ? `DB${nBytes - 1 - by}` : `${t('editor.byte', 'Byte')} ${by}`;
+        html += `<div><div class="u-by">${cells}</div><small class="u-mut u-num">${escapeHtml(label)}, ${escapeHtml(t('editor.offset_range', 'Offset {a} to {b}').replace('{a}', by * 8).replace('{b}', by * 8 + 7))}</small></div>`;
+    }
+    if (rorg === 'A5') html += `<small class="u-mut" style="grid-column:1/-1">${escapeHtml(t('editor.lrn_note', 'L is the learn bit of the telegram, not a reading (offset 28).'))}</small>`;
+    bitsEl.innerHTML = html;
+}
+
+// How many devices get fresh entities when this profile is saved.
+function updateProfileSaveNote() {
+    const form = _profileForm();
+    const el = document.getElementById('profile-save-note');
+    if (!form || !el) return;
+    const z = (v) => (v || '').trim().toUpperCase().replace('0X', '');
+    const id = form.dataset.editEepId
+        || `${z(form.querySelector('[name="rorg"]').value)}-${z(form.querySelector('[name="func"]').value).padStart(2, '0')}-${z(form.querySelector('[name="type"]').value).padStart(2, '0')}`;
+    const n = _devicesOnEep(_profileDevices, id).length;
+    el.textContent = n
+        ? t(n === 1 ? 'editor.save_note_one' : 'editor.save_note_many', n === 1 ? 'After saving, 1 device gets its entities refreshed right away.' : 'After saving, {n} devices get their entities refreshed right away.').replace('{n}', n)
+        : t('editor.save_note_none', 'No device uses this profile yet.');
+}
+
+// --- examples (add, never overwrite) ---
+const PROFILE_EXAMPLES = {
+    // Staufix: copied from the README (offset 31, recorded on a real device)
+    staufix: {
+        identity: {rorg: 'A5', func: '30', type: '03', description: 'Kessel Staufix'},
+        fields: [{shortcut: 'AL', description: 'Alarm', offset: 31, size: 1, type: 'enum',
+            values: [{value: '0', description: 'No alarm'}, {value: '1', description: 'Alarm active'}]}],
+        mapping: {AL: {component: 'binary_sensor', name: 'Alarm', device_class: 'safety', icon: 'mdi:water-alert'}}
+    },
+    temp: {
+        identity: {rorg: 'A5', func: '04', type: '01', description: 'Temperature and humidity'},
+        fields: [
+            {shortcut: 'HUM', description: 'Humidity', offset: 8, size: 8, type: 'value', unit: '%', min: 0, max: 250, scale_min: 0, scale_max: 100},
+            {shortcut: 'TMP', description: 'Temperature', offset: 16, size: 8, type: 'value', unit: '°C', min: 0, max: 250, scale_min: 0, scale_max: 40}],
+        mapping: {
+            HUM: {component: 'sensor', name: 'Humidity', device_class: 'humidity', unit_of_measurement: '%', icon: 'mdi:water-percent'},
+            TMP: {component: 'sensor', name: 'Temperature', device_class: 'temperature', unit_of_measurement: '°C', icon: 'mdi:thermometer'}}
+    },
+    contact: {
+        identity: {rorg: 'D5', func: '00', type: '01', description: 'Single input contact'},
+        fields: [{shortcut: 'CO', description: 'Contact', offset: 7, size: 1, type: 'enum',
+            values: [{value: '0', description: 'open'}, {value: '1', description: 'closed'}]}],
+        mapping: {CO: {component: 'binary_sensor', name: 'Contact', device_class: 'opening'}}
+    }
+};
+// Current mapping of the editor, in either mode. undefined = invalid input.
+function _editorMapping() {
+    const m = getHaMappingData();
+    return m === undefined ? undefined : (m || {});
+}
+function _setEditorMapping(mapping) {
+    if (_haTextMode) document.getElementById('ha-mapping-yaml').value = Object.keys(mapping).length ? jsyaml.dump(mapping, {lineWidth: -1}) : '';
+    else populateHaMapping(mapping);
+}
+function insertProfileExample(key) {
+    const ex = PROFILE_EXAMPLES[key];
+    const form = _profileForm();
+    const cur = parseFieldsText(form.querySelector('[name="fields"]').value);
+    const mapping = _editorMapping();
+    if (cur.error || mapping === undefined) {
+        showToast(t('editor.fix_first', 'Fix the errors in fields or mapping first'), 'warning');
+        return;
+    }
+    // Identity only fills an empty header; existing values stay.
+    const idf = ['rorg', 'func', 'type', 'description'].map(n => form.querySelector(`[name="${n}"]`));
+    if (idf.every(el => !el.value.trim())) idf.forEach(el => { el.value = ex.identity[el.name]; });
+    const have = new Set(cur.fields.map(f => f && f.shortcut));
+    const fields = cur.fields.concat(ex.fields.filter(f => !have.has(f.shortcut)));
+    form.querySelector('[name="fields"]').value = JSON.stringify(fields, null, 2);
+    const merged = Object.assign({}, ex.mapping, mapping); // the user's entries win
+    _setEditorMapping(merged);
+    _profileEditorDirty = true;
+    updateFieldsCheck();
+    updateProfileSaveNote();
+    showToast(t('editor.example_added', 'Example added'), 'success');
+}
+
+// --- paste a whole profile (does not save) ---
+function toggleProfilePaste() {
+    const card = document.getElementById('profile-paste-card');
+    card.style.display = card.style.display === 'none' ? '' : 'none';
+    if (card.style.display !== 'none') document.getElementById('profile-paste').focus();
+}
+// Understands what custom profiles are saved as ({profile, ha_mapping}), a flat
+// profile, a bare fields list, or a bare mapping. Returns {identity, fields, mapping} or {error}.
+function parseWholeProfile(text) {
+    text = (text || '').trim();
+    if (!text) return {error: t('editor.paste_empty', 'Nothing pasted yet')};
+    let data;
+    try { data = JSON.parse(text); }
+    catch (je) {
+        if (!_isJsYamlAvailable()) return {error: t('toast.yaml_not_loaded', 'YAML library not loaded. Please reload the page.')};
+        try { data = jsyaml.load(text); }
+        catch (ye) { return {error: `${t('toast.yaml_parse_error', 'YAML parse error')}: ${ye.message}`}; }
+    }
+    if (!data || typeof data !== 'object') return {error: t('editor.paste_shape', 'Expected a profile as YAML or JSON (profile and ha_mapping, or a fields list).')};
+    let prof = null, fields = null, mapping = null;
+    if (Array.isArray(data)) fields = data;
+    else if (data.profile && typeof data.profile === 'object') { prof = data.profile; fields = prof.fields; mapping = data.ha_mapping; }
+    else if ('rorg' in data || 'fields' in data) { prof = data; fields = data.fields; mapping = data.ha_mapping; }
+    else if (Object.values(data).length && Object.values(data).every(v => v && typeof v === 'object' && !Array.isArray(v))) mapping = data;
+    else return {error: t('editor.paste_shape', 'Expected a profile as YAML or JSON (profile and ha_mapping, or a fields list).')};
+    const errs = [];
+    if (fields != null) {
+        if (!Array.isArray(fields)) errs.push(t('toast.fields_json_array', 'Fields must be a JSON array'));
+        else fields.forEach((f, i) => {
+            if (!f || typeof f !== 'object' || Array.isArray(f)) errs.push(t('editor.field_not_object', 'Entry {n} is not an object').replace('{n}', i + 1));
+            else if (!f.shortcut) errs.push(t('editor.field_no_shortcut', 'Field {n} has no shortcut').replace('{n}', i + 1));
+            else if (!Number.isFinite(+f.offset) || !Number.isFinite(+f.size) || f.offset == null || f.size == null) errs.push(t('editor.field_no_pos', 'Field {f} needs offset and size').replace('{f}', f.shortcut));
+        });
+    }
+    if (mapping != null) {
+        if (typeof mapping !== 'object' || Array.isArray(mapping) || Object.values(mapping).some(v => !v || typeof v !== 'object'))
+            errs.push(t('editor.paste_bad_mapping', 'ha_mapping must list shortcuts with their settings'));
+    }
+    if (errs.length) return {error: errs.join('. ')};
+    const identity = {};
+    if (prof) {
+        // YAML turns 03 into the number 3, so pad like the server does
+        ['rorg', 'func', 'type'].forEach(n => {
+            if (prof[n] != null) identity[n] = String(prof[n]).trim().toUpperCase().replace('0X', '').padStart(n === 'rorg' ? 0 : 2, '0');
+        });
+        if (prof.description != null) identity.description = String(prof.description);
+    }
+    if (!Object.keys(identity).length && fields == null && mapping == null) return {error: t('editor.paste_nothing', 'No profile data found in the text')};
+    return {identity, fields, mapping};
+}
+function applyPastedProfile() {
+    const msg = document.getElementById('profile-paste-msg');
+    const res = parseWholeProfile(document.getElementById('profile-paste').value);
+    if (res.error) {
+        msg.style.color = 'var(--u-bad)';
+        msg.textContent = res.error;
+        return;
+    }
+    const form = _profileForm();
+    const idNames = Object.keys(res.identity);
+    const hasContent = idNames.some(n => form.querySelector(`[name="${n}"]`).value.trim())
+        || (res.fields != null && form.querySelector('[name="fields"]').value.trim())
+        || (res.mapping != null && (_haTextMode ? document.getElementById('ha-mapping-yaml').value.trim() : document.querySelectorAll('.ha-mapping-row').length));
+    const apply = () => {
+        idNames.forEach(n => { form.querySelector(`[name="${n}"]`).value = res.identity[n]; });
+        if (res.fields != null) form.querySelector('[name="fields"]').value = res.fields.length ? JSON.stringify(res.fields, null, 2) : '';
+        if (res.mapping != null) { _resetHaTextMode(); populateHaMapping(res.mapping); }
+        _profileEditorDirty = true;
+        updateFieldsCheck();
+        updateProfileSaveNote();
+        document.getElementById('profile-paste').value = '';
+        msg.textContent = '';
+        document.getElementById('profile-paste-card').style.display = 'none';
+        showToast(t('editor.paste_done', 'Profile applied. Check it and click Save Profile.'), 'success');
+    };
+    if (!hasContent) return apply();
+    showConfirmDialog(t('editor.paste_overwrite_title', 'Replace what is in the editor?'),
+        escapeHtml(t('editor.paste_overwrite_body', 'The pasted parts replace the same parts of the editor. Nothing is saved yet.')),
+        t('editor.paste_apply', 'Check and apply'), 'btn-primary', apply);
+}
+
+// "Auto-fill from Fields" for the editor's mapping: adds missing shortcuts only.
+function prefillHaMappingFromFields() {
+    if (_haTextMode) {
+        showToast(t('editor.autofill_visual', 'Switch to visual mode to auto-fill'), 'warning');
+        return;
+    }
+    const cur = parseFieldsText(_profileForm().querySelector('[name="fields"]').value);
+    const mapping = _editorMapping();
+    if (cur.error || mapping === undefined) {
+        showToast(t('editor.fix_first', 'Fix the errors in fields or mapping first'), 'warning');
+        return;
+    }
+    let added = 0;
+    cur.fields.forEach(f => {
+        if (!f || !f.shortcut || mapping[f.shortcut]) return;
+        const g = _guessMapping(f);
+        const e = {component: g.component, name: f.description || ''};
+        if (!e.name) delete e.name;
+        if (g.dc) e.device_class = g.dc;
+        if (g.unit) e.unit_of_measurement = g.unit;
+        mapping[f.shortcut] = e;
+        added++;
+    });
+    populateHaMapping(mapping);
+    _profileEditorDirty = true;
+    showToast(added ? t('mapping_editor.prefilled', 'Fields pre-filled from EEP profile') : t('mapping_editor.no_fields', 'No fields found in profile'), added ? 'success' : 'warning');
 }

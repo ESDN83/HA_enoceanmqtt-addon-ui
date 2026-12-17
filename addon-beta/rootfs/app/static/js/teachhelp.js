@@ -31,14 +31,20 @@ function _methodBadge(method) {
     return `<span class="badge text-bg-${m.cls}"><i class="bi ${m.icon}"></i> ${escapeHtml(t(m.key, m.fallback))}</span>`;
 }
 
+// One folded help block of the start page, in the accordion look of the other pages.
+function _acc(icon, title, body, open) {
+    return `<details class="u-acc"${open ? ' open' : ''}>
+        <summary><i class="bi bi-chevron-right u-ch" aria-hidden="true"></i><b><i class="bi ${icon}"></i> ${escapeHtml(title)}</b></summary>
+        <div class="u-bd">${body}</div></details>`;
+}
+
 function _renderGuide() {
     const el = document.getElementById('teach-guide');
     if (!el) return;
     const col = (method, uses) => `<div class="col-md-4"><div class="teach-choice h-100">
             <div class="mb-2">${_methodBadge(method)}</div>${_list(uses)}</div></div>`;
-    el.innerHTML = `
-        <details class="teach-details mt-3">
-            <summary><i class="bi bi-signpost-split"></i> ${escapeHtml(t('help.start_title', 'New to EnOcean? Start here'))}</summary>
+    el.innerHTML =
+        _acc('bi-signpost-split', t('help.start_title', 'New to EnOcean? Start here'), `
         <p class="small text-muted">${escapeHtml(t('help.start_intro', 'Every EnOcean device has a fixed ID (its address, 8 hex digits) and a profile (EEP) that says what its telegrams mean. Adding a device tells the app both. Which way to use depends on the device:'))}</p>
         <div class="row g-3">
             ${col('auto', [
@@ -56,28 +62,35 @@ function _renderGuide() {
                 t('help.use_man_2', 'ID and profile already known: label, PCT14, the old app'),
                 t('help.use_man_3', 'Teach-in did not detect the device'),
             ])}
-        </div>
-        </details>
-        <details class="teach-details mt-3">
-            <summary><i class="bi bi-upc-scan"></i> ${escapeHtml(t('help.where_id', 'Where is the ID?'))}</summary>
+        </div>`) +
+        _acc('bi-upc-scan', t('help.where_id', 'Where is the ID?'), `
         <div class="teach-figs">
             ${_fig('label', t('help.fig_label', 'On the label of the device or its packaging, often next to a QR code. The label often names the profile too.'))}
             ${_fig('telegrams', t('help.fig_telegrams', 'Press a button on the device: it appears on the Dashboard as an unknown sender with its ID. Works for anything that sends.'))}
             ${_fig('din14', t('help.fig_din14', 'Eltako Series 14 on a FAM14 has no printed radio ID: PCT14 shows the ID of every channel.'))}
-        </div>
-        </details>
-        <details class="teach-details mt-3">
-            <summary><i class="bi bi-diagram-3"></i> ${escapeHtml(t('help.what_eep', 'What is the profile (EEP)?'))}</summary>
+        </div>`) +
+        _acc('bi-diagram-3', t('help.what_eep', 'What is the profile (EEP)?'), `
         <div class="teach-figs">
             ${_fig('eep', t('help.fig_eep', 'Three parts: RORG (telegram type), FUNC and TYPE. Enter them as hex, e.g. A5 02 05.'))}
-        </div>
-        </details>
-        <h6 class="mt-4"><i class="bi bi-search"></i> ${escapeHtml(t('help.find_title', 'Find your device'))}</h6>
-        <input type="search" class="form-control" id="catalog-search" oninput="renderCatalogResults()"
-               placeholder="${escapeHtml(t('help.find_placeholder', 'Manufacturer, model, profile or source, e.g. FSR14, NodOn, A5-20-01'))}">
-        <div id="catalog-results" class="mt-2"></div>
-        <div id="catalog-detail" class="mt-3"></div>
-        <p class="small text-muted mt-2">${escapeHtml(t('help.find_missing', 'Not listed? Use the guide above. Each device shows who confirmed it or where its data comes from; report on GitHub or in the forum how yours went.'))}</p>`;
+        </div>`);
+}
+
+// Device search above the ways; the result list and the details of the pick
+// are filled by renderCatalogResults / showCatalogDevice.
+function _renderSearch() {
+    const el = document.getElementById('teach-search');
+    if (!el) return;
+    const keep = document.getElementById('catalog-search')?.value || '';
+    el.innerHTML = `<section class="u-card"><header><h2 class="h5 m-0">${escapeHtml(t('help.find_title', 'Find your device'))}</h2>
+            <small class="u-mut" id="catalog-count"></small></header>
+        <div class="u-pad u-col">
+            <input type="search" class="form-control" id="catalog-search" oninput="renderCatalogResults()" aria-label="${escapeHtml(t('help.find_title', 'Find your device'))}"
+                   placeholder="${escapeHtml(t('help.find_placeholder', 'Manufacturer, model, profile or source, e.g. FSR14, NodOn, A5-20-01'))}">
+            <div id="catalog-results"></div>
+            <p class="u-hint m-0">${escapeHtml(t('help.find_missing', 'Not listed? Use the guide above. Each device shows who confirmed it or where its data comes from; report on GitHub or in the forum how yours went.'))}</p>
+        </div></section>
+        <div id="catalog-detail"></div>`;
+    document.getElementById('catalog-search').value = keep;
 }
 
 function _renderAutoHelp() {
@@ -100,7 +113,10 @@ function _renderActuatorHelp() {
     const el = document.getElementById('teach-help-actuator');
     if (!el) return;
     el.innerHTML = `
-        <details class="teach-details mb-3">
+        <div class="alert alert-warning small m-0"><i class="bi bi-exclamation-triangle"></i>
+                ${escapeHtml(t('help.act_tips', 'Before you start: upper dial to LRN, not CLR (on CLR the actuator deletes every sensor it hears). In LRN it learns the next telegram it hears, any of them: pause automations that switch other Eltako devices. No state afterwards: switch the actuator\'s confirmation telegrams on, see its entry in the device list.'))}
+            </div>
+        <details class="teach-details m-0 u-card u-pad pt-3">
             <summary><i class="bi bi-question-circle"></i> ${escapeHtml(t('help.act_how', 'How does this work?'))}</summary>
             <div class="teach-figs mt-2">
                 ${_fig('flow', t('help.fig_flow', 'The actuator stores the app\'s sender ID (gateway base ID + offset) while it is in learn mode. Use a different offset for each actuator.'))}
@@ -111,9 +127,7 @@ function _renderActuatorHelp() {
             <p class="small mt-2 mb-0"><strong>${escapeHtml(t('teach_in.actuator_address', 'Actuator Address'))}:</strong>
             ${escapeHtml(t('help.act_address', 'the ID the actuator sends its state from. Switch it by hand once: its confirmation shows the ID on the Dashboard. Series 14: the channel\'s ID from PCT14. The teach-in itself works with any address; the address is what links its state to Home Assistant.'))}</p>
         </details>
-        <div class="alert alert-warning small mb-3"><i class="bi bi-exclamation-triangle"></i>
-                ${escapeHtml(t('help.act_tips', 'Before you start: upper dial to LRN, not CLR (on CLR the actuator deletes every sensor it hears). In LRN it learns the next telegram it hears, any of them: pause automations that switch other Eltako devices. No state afterwards: switch the actuator\'s confirmation telegrams on, see its entry in the device list.'))}
-            </div>`;
+`;
 }
 
 function _renderManualHelp() {
@@ -166,11 +180,15 @@ function renderCatalogResults() {
     if (!out) return;
     const q = (document.getElementById('catalog-search')?.value || '').trim().toLowerCase();
     const list = _deviceCatalog || [];
+    const count = document.getElementById('catalog-count');
+    if (count) count.textContent = t('teach.catalog_count', '{n} devices with a verified guide').replace('{n}', list.length);
     // Every field counts (source, notes, teach steps, aliases ...), and every
     // word must match somewhere, so "eltako fr62" and "piotek" both find.
     // Dashes and spaces are ignored inside a word: "d20112" finds D2-01-12.
     const words = q.split(/\s+/).filter(Boolean);
     const flat = s => s.replace(/[\s-]+/g, '');
+    // Nothing typed: no list, the ways below are the way in
+    if (!words.length) { out.innerHTML = ''; return; }
     const hits = words.length ? list.filter(d => {
         const text = _catalogText(d);
         return words.every(w => text.includes(w) || flat(text).includes(flat(w)));
@@ -194,10 +212,9 @@ function showCatalogDevice(id) {
     _catalogDevice = d;
     renderCatalogResults();
     const m = _METHOD[d.method] || _METHOD.manual;
-    out.innerHTML = `<div class="card catalog-detail"><div class="card-body">
-        <div class="d-flex justify-content-between flex-wrap gap-2 mb-2">
-            <h5 class="mb-0">${escapeHtml(d.name)}</h5>${_methodBadge(d.method)}
-        </div>
+    out.innerHTML = `<section class="u-card catalog-detail"><header>
+            <h2 class="h5 m-0">${escapeHtml(d.name)}</h2><span class="u-sp">${_methodBadge(d.method)}</span>
+        </header><div class="u-pad">
         <div class="small text-muted mb-3">${escapeHtml(d.category)} · ${escapeHtml((d.models || []).join(', '))} ·
             ${escapeHtml(t('help.profile', 'Profile'))} <code>${escapeHtml(d.eep)}</code></div>
         <div class="row g-3">
@@ -209,10 +226,10 @@ function showCatalogDevice(id) {
                 <p class="small">${escapeHtml(d.id_where)}</p>
                 ${d.notes && d.notes.length ? `<h6>${escapeHtml(t('help.notes', 'Good to know'))}</h6>${_list(d.notes)}` : ''}
                 <p class="small text-muted mt-2 mb-2">${escapeHtml(t('help.source', 'Verified by'))}: ${escapeHtml(d.source)}</p>
-                <button class="btn btn-${m.cls}" onclick="useCatalogDevice()"><i class="bi ${m.icon}"></i>
+                <button type="button" class="u-btn u-pri" onclick="useCatalogDevice()"><i class="bi ${m.icon}"></i>
                     ${escapeHtml(t('help.use_this', 'Start with this device'))}</button>
             </div>
-        </div></div></div>`;
+        </div></div></section>`;
     out.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
 }
 
@@ -260,21 +277,46 @@ function prefillDeviceForm(v) {
     }
 }
 
-// The guide is the page's starting point: it shows while no way of adding
-// a device is open.
+// What the page shows follows from what is open: the start page (search, ways,
+// help) while no way of adding is open, else that way alone. Also sets the
+// title, the back link (desktop) and the phone bar's back button.
+let _teachFound = false;   // the open form comes from a detected teach-in
 function syncTeachGuide() {
-    const guide = document.getElementById('teach-guide');
-    if (!guide) return;
-    const busy = ['actuator-teach-in-panel', 'teach-in-status', 'recom-add-panel']
-        .some(id => document.getElementById(id)?.style.display === 'block')
-        // manual entry open below step 1
-        || !!document.getElementById('step-2')?.classList.contains('active');
-    guide.style.display = busy ? 'none' : '';
+    const page = document.getElementById('page-teach-in');
+    if (!page) return;
+    const open = id => document.getElementById(id)?.style.display === 'block';
+    const form = !!document.getElementById('step-2')?.classList.contains('active');
+    const view = open('teach-in-status') ? 'wait' : open('actuator-teach-in-panel') ? 'actuator'
+        : open('recom-add-panel') ? 'qr' : form ? (_teachFound ? 'found' : 'manual') : 'start';
+    page.dataset.view = view;
+    const start = document.getElementById('teach-start');
+    if (start) start.style.display = view === 'start' ? '' : 'none';
+    // The gateway choice stays while a way that uses it is open
+    const gw = document.getElementById('add-gateway-row');
+    if (gw) gw.style.display = multiGateway() && ['start', 'actuator', 'qr'].includes(view) ? '' : 'none';
+    const found = document.getElementById('teach-found');
+    if (found) found.style.display = view === 'found' ? '' : 'none';
+    const titles = {
+        start: ['nav.add_device', 'Add Device'], wait: ['teach.run_title', 'Teach-in running'],
+        found: ['teach.found_title', 'Device found'], actuator: ['teach_in.actuator_teach_in', 'Actuator Teach-In'],
+        qr: ['recom_add.open', 'Pair by QR Code'], manual: ['teach_in.manual', 'Manual Entry'],
+    };
+    const [key, fallback] = titles[view];
+    const title = document.getElementById('teach-title');
+    title.dataset.i18n = key;
+    title.textContent = t(key, fallback);
+    const back = document.getElementById('teach-back');
+    if (back) back.hidden = view === 'start';
+    // Editing a device owns the bar (editDevice sets it after the page opened)
+    if (currentPage === 'teach-in' && !_formEditing()) {
+        setTop(view === 'start' ? PAGE_TITLES['teach-in'] : t(key, fallback), view === 'start' ? null : teachHome);
+    }
 }
 
 async function initTeachHelp() {
     if (_teachHelpLang !== currentLang) {
         _teachHelpLang = currentLang;
+        _renderSearch();
         _renderGuide();
         _renderAutoHelp();
         _renderActuatorHelp();

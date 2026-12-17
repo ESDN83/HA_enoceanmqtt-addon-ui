@@ -1,25 +1,26 @@
 // Extracted from templates/index.html. Classic script, no modules:
 // the inline onclick handlers call these by bare name, so they must stay global.
 
-// Device list view: sort order and cards or list, remembered per browser
-// (#54). Display only: the stored device order, topics and discovery are
-// untouched. Storage can be unavailable (private window, blocked site data),
-// so every access is guarded and the defaults apply.
+// Device list: the sort order is remembered per browser (#54). Display only:
+// the stored device order, topics and discovery are untouched. Storage can be
+// unavailable (private window, blocked site data), so every access is guarded
+// and the defaults apply. An old saved cards/list choice is simply ignored.
 const DEVICE_VIEW_KEY = 'enoceanmqtt.deviceView';
 const DEVICE_SORTS = ['name', 'name_desc', 'last_seen', 'status', 'room'];
-let _deviceView = { sort: 'name', view: 'cards' };
+let _deviceView = { sort: 'name', problems: false, gateway: '' };
 let _deviceListCache = [];
+let _detailName = null;      // device whose details are open, null on the list
+let _pendingDetail = null;   // open these details once the list is loaded
 
 function _loadDeviceView() {
     try {
         const v = JSON.parse(localStorage.getItem(DEVICE_VIEW_KEY) || '{}');
         if (DEVICE_SORTS.includes(v.sort)) _deviceView.sort = v.sort;
-        if (v.view === 'cards' || v.view === 'list') _deviceView.view = v.view;
     } catch (e) { /* defaults */ }
 }
 
 function _saveDeviceView() {
-    try { localStorage.setItem(DEVICE_VIEW_KEY, JSON.stringify(_deviceView)); } catch (e) { /* not kept */ }
+    try { localStorage.setItem(DEVICE_VIEW_KEY, JSON.stringify({ sort: _deviceView.sort })); } catch (e) { /* not kept */ }
 }
 
 function setDeviceSort(sort) {
@@ -29,10 +30,13 @@ function setDeviceSort(sort) {
     renderDevices();
 }
 
-function setDeviceView(view) {
-    if (view !== 'cards' && view !== 'list') return;
-    _deviceView.view = view;
-    _saveDeviceView();
+function toggleDeviceProblems() {
+    _deviceView.problems = !_deviceView.problems;
+    renderDevices();
+}
+
+function setDeviceGatewayFilter(name) {
+    _deviceView.gateway = name;
     renderDevices();
 }
 
@@ -100,15 +104,8 @@ function _searchText(device) {
 // The name is user text, so it never goes into an onclick attribute. An
 // apostrophe ("Volet d'entrée") used to end the JS string and kill the whole
 // handler, which left the device with no way to be edited or deleted at all
-// (#36). Handlers are attached here and take the name from the closure.
-// See ADR-0009.
-function _wireActions(el, device) {
-    el.querySelector('.device-actions').addEventListener('click', e => e.stopPropagation());
-    el.querySelector('[data-action="edit"]').addEventListener('click', () => editDevice(device.name));
-    el.querySelector('[data-action="delete"]').addEventListener('click', () => deleteDevice(device.name));
-    const clone = el.querySelector('[data-action="clone-channel"]');
-    if (clone) clone.addEventListener('click', () => cloneMissingChannel(device, parseInt(clone.dataset.channel, 10)));
-}
+// (#36). Handlers are attached with addEventListener and take the name from
+// the closure. See ADR-0009.
 
 // Two-channel modules (D2-01-11, D2-01-12) are one device per output with the
 // same address, profile and sender ID (ADR-0005). The wizard offers the second
@@ -175,6 +172,7 @@ function cloneMissingChannel(device, channel) {
                     throw new Error(msg);
                 }
                 showToast(t('device.clone_channel_done', 'Channel {n} added').replace('{n}', n), 'success');
+                if (_detailName) _pendingDetail = _detailName;   // stay on the details
                 loadDevices();
             } catch (error) {
                 showToast(error.message, 'danger');
@@ -186,100 +184,124 @@ function cloneMissingChannel(device, channel) {
 function _cloneChannelButton(channel) {
     if (channel === null) return '';
     const label = escapeHtml(t('device.clone_channel', 'Add channel {n}').replace('{n}', channel + 1));
-    return `<button class="btn btn-sm btn-outline-success" data-action="clone-channel" data-channel="${channel}" title="${label}" aria-label="${label}">
-            <i class="bi bi-copy"></i>
-        </button>`;
+    return `<button type="button" class="u-btn" data-action="clone-channel" data-channel="${channel}"><i class="bi bi-copy" aria-hidden="true"></i> ${label}</button>`;
 }
 
-// Not a btn-group: that pulls adjacent buttons together with a negative
-// margin so their outlines share an edge, which reads as the pencil and the
-// bin overlapping. A flex row with a gap keeps them visibly separate.
-function _deviceActionsHtml(device) {
-    return `
-    <div class="d-flex gap-1 device-actions">
-        ${_cloneChannelButton(_missingChannel(device, _deviceListCache))}
-        <button class="btn btn-sm btn-outline-primary" data-action="edit" title="Edit">
-            <i class="bi bi-pencil"></i>
-        </button>
-        <button class="btn btn-sm btn-outline-danger" data-action="delete" title="Delete">
-            <i class="bi bi-trash"></i>
-        </button>
-    </div>`;
+// What is wrong with the way a device sends, or null. Only with several
+// gateways: with one, the list shows no gateway at all. 'none' = no gateway
+// to send through.
+function _sendProblem(d) {
+    if (!multiGateway() || !d.sender_id) return null;
+    const g = (_gatewayList || []).find(g => g.name === sendGatewayOf(d));
+    if (!g) return 'none';
+    const s = gatewayState(g);
+    return s === 'ok' ? null : s;
 }
 
-function _deviceCard(device, group) {
-    const card = document.createElement('div');
-    // device-col is the stable hook for filterDevices; the col-* classes are
-    // layout only and may change. Two-up once the sidebar appears at md,
-    // three-up only at xl where there is room for it.
-    card.className = 'device-col col-12 col-md-6 col-xl-4 mb-3';
-    card.dataset.search = _searchText(device);
-    if (group !== null) card.dataset.group = group;
-    card.innerHTML = `
-        <div class="card device-card" style="cursor: pointer;">
-            <div class="card-body">
-                <div class="d-flex justify-content-between align-items-start">
-                    <h5 class="card-title mb-1">${escapeHtml(device.name)}</h5>
-                    ${_deviceActionsHtml(device)}
-                </div>
-                <p class="card-text mb-1">
-                    <code class="text-muted">${escapeHtml(device.address)}</code>
-                    ${_statusBadge(device)}
-                </p>
-                <p class="card-text mb-1">
-                    <span class="badge bg-primary">${escapeHtml(device.rorg)}-${escapeHtml(device.func)}-${escapeHtml(device.type)}</span>
-                    ${device.actuator_type ? `<span class="badge bg-warning text-dark ms-1"><i class="bi bi-lightning"></i> ${escapeHtml(device.actuator_type)}</span>` : ''}
-                    ${device.room ? `<span class="badge bg-secondary ms-1">${escapeHtml(device.room)}</span>` : ''}
-                </p>
-                ${device.description ? `<p class="card-text mb-0"><small class="text-muted">${escapeHtml(device.description)}</small></p>` : ''}
-                ${device.sender_id ? `<p class="card-text mb-0"><small class="text-muted"><i class="bi bi-arrow-left-right"></i> Sender: ${escapeHtml(device.sender_id)}</small></p>` : ''}
-                ${gatewayLineHtml(device)}
-                <p class="card-text mb-0"><small class="text-muted"><i class="bi bi-clock"></i> ${escapeHtml(_relativeTime(device._last_seen))}</small></p>
-            </div>
-        </div>`;
-    card.querySelector('.device-card').addEventListener('click', () => showDeviceDetail(device.name));
-    _wireActions(card, device);
-    return card;
+// A device needs a look when its availability watchdog fired or when it sends
+// through a gateway that is down, silent, or missing.
+function _hasProblem(d) { return d._available === false || !!_sendProblem(d); }
+
+function _sendProblemText(p) {
+    return { none: t('devices.gw_none', 'No gateway'), bad: t('devices.gw_offline', 'Gateway offline'),
+             warn: t('devices.gw_no_answer', 'Gateway not answering') }[p];
 }
 
-function _deviceRow(device, group) {
-    const row = document.createElement('tr');
-    row.className = 'device-col';
-    row.style.cursor = 'pointer';
-    row.dataset.search = _searchText(device);
-    if (group !== null) row.dataset.group = group;
+// State column: the problem first, then the last reading or state.
+function _stateCellHtml(d) {
+    const p = _sendProblem(d);
+    if (p) return `<span class="u-st">${stateIcon(p === 'none' ? 'bad' : p)}${escapeHtml(_sendProblemText(p))}</span>`;
+    if (d._available === false) return `<span class="u-st">${stateIcon('bad')}${escapeHtml(t('devices.status_offline', 'Offline'))}</span>`;
+    const v = d._value || d._state;
+    return v ? escapeHtml(String(v)) : '<span class="u-mut">-</span>';
+}
+
+function _deviceRow(d, showRoom) {
+    const multi = multiGateway();
+    const row = document.createElement('button');
+    row.type = 'button';
+    row.className = 'u-dev device-col';
+    row.dataset.search = _searchText(d);
+    const sub = [[d.manufacturer, d.model].filter(Boolean).join(' '),
+        `${d.rorg}-${d.func}-${d.type}`, showRoom ? d.room : ''].filter(Boolean).join(', ');
+    const heard = heardList(d);
+    const rec = !multi ? escapeHtml(_relativeTime(d._last_seen))
+        : heard.length
+            ? `<span class="u-sig"><i class="bi bi-reception-4" aria-hidden="true"></i><span>${escapeHtml(heard[0][0])}</span><span class="u-num u-mut">${escapeHtml(_dbmText(heard[0][2]))}</span></span>`
+              + (heard.length > 1 ? ` <small class="u-mut u-dt">+${heard.length - 1}</small>` : '')
+            : '<span class="u-mut">-</span>';
+    const p = _sendProblem(d);
+    const snd = !d.sender_id ? `<span class="u-mut">${escapeHtml(t('devices.receive_only', 'receive only'))}</span>`
+        : p === 'none' ? '<span class="u-mut">-</span>'
+        : p ? `<span class="u-st">${stateIcon(p)}${escapeHtml(sendGatewayOf(d))}</span>`
+        : escapeHtml(sendGatewayOf(d) || '');
     row.innerHTML = `
-        <td class="fw-semibold text-break">${escapeHtml(device.name)}</td>
-        <td class="d-none d-md-table-cell"><code class="text-muted">${escapeHtml(device.address)}</code></td>
-        <td class="d-none d-lg-table-cell"><span class="badge bg-primary">${escapeHtml(device.rorg)}-${escapeHtml(device.func)}-${escapeHtml(device.type)}</span></td>
-        <td class="d-none d-lg-table-cell">${device.actuator_type ? escapeHtml(device.actuator_type) : ''}</td>
-        <td class="d-none d-md-table-cell">${device.room ? escapeHtml(device.room) : ''}</td>
-        <td>${_statusBadge(device)}</td>
-        ${multiGateway() ? `<td class="d-none d-md-table-cell"><small class="text-muted">${gatewayCellHtml(device)}</small></td>` : ''}
-        <td class="text-nowrap"><small class="text-muted">${escapeHtml(_relativeTime(device._last_seen))}</small></td>
-        <td class="text-end">${_deviceActionsHtml(device)}</td>`;
-    row.addEventListener('click', () => showDeviceDetail(device.name));
-    _wireActions(row, device);
+        <span class="u-nm"><b>${escapeHtml(d.name)}</b><small class="u-mut">${escapeHtml(sub)}</small></span>
+        <span class="u-sta u-st">${_stateCellHtml(d)}</span>
+        ${multi ? `<span class="u-snd">${snd}</span>` : ''}
+        <span class="u-rec">${rec}</span>
+        ${multi ? `<span class="u-when u-mut u-num">${escapeHtml(_relativeTime(d._last_seen))}</span>` : ''}`;
+    row.addEventListener('click', () => showDeviceDetail(d.name));
     return row;
 }
 
-function _syncDeviceToolbar() {
-    const sort = document.getElementById('device-sort');
-    if (sort) sort.value = _deviceView.sort;
-    document.getElementById('device-view-cards')?.classList.toggle('active', _deviceView.view === 'cards');
-    document.getElementById('device-view-list')?.classList.toggle('active', _deviceView.view === 'list');
+function _deviceListHead() {
+    const multi = multiGateway();
+    const h = document.createElement('div');
+    h.className = 'u-dev u-h';
+    h.innerHTML = `<span>${t('devices.col_device', 'Device')}</span><span>${t('devices.col_state', 'State')}</span>`
+        + (multi ? `<span>${t('device.send_gateway', 'Sends through')}</span>` : '')
+        + `<span>${multi ? t('device.reception', 'Reception') : t('devices.col_last_seen', 'Last seen')}</span>`
+        + (multi ? `<span class="u-when">${t('devices.col_last_seen', 'Last seen')}</span>` : '');
+    return h;
+}
+
+function _showDeviceList() {
+    _detailName = null;
+    document.getElementById('devices-list-view').style.display = '';
+    document.getElementById('device-detail').style.display = 'none';
+    if (currentPage === 'devices') setTop(PAGE_TITLES.devices);
+}
+
+function _passesFilters(d) {
+    if (_deviceView.problems && !_hasProblem(d)) return false;
+    const gw = _deviceView.gateway;
+    return !gw || sendGatewayOf(d) === gw || heardList(d).some(h => h[0] === gw);
 }
 
 function renderDevices() {
     const container = document.getElementById('device-list');
     if (!container) return;
-    _syncDeviceToolbar();
+    _showDeviceList();
+    const multi = multiGateway();
+    // The gateway filter exists only with several gateways; a stale choice
+    // (gateway removed from the options) is dropped.
+    const gwSel = document.getElementById('device-gateway-filter');
+    if (!multi || !(_gatewayList || []).some(g => g.name === _deviceView.gateway)) _deviceView.gateway = '';
+    gwSel.style.display = multi ? '' : 'none';
+    if (multi) {
+        gwSel.innerHTML = `<option value="">${escapeHtml(t('teach_in.gateway', 'Gateway'))}</option>`
+            + _gatewayList.map(g => `<option value="${escapeHtml(g.name)}">${escapeHtml(g.name)}</option>`).join('');
+        gwSel.value = _deviceView.gateway;
+    }
+    document.getElementById('device-sort').value = _deviceView.sort;
+    const problems = _deviceListCache.filter(_hasProblem).length;
+    const chip = document.getElementById('device-problems');
+    chip.classList.toggle('u-on', _deviceView.problems);
+    chip.setAttribute('aria-pressed', String(_deviceView.problems));
+    document.getElementById('device-problems-count').textContent = problems || '';
+    container.classList.toggle('u-one', !multi);
     container.innerHTML = '';
-    const devices = _sortedDevices(_deviceListCache);
-    if (devices.length === 0) {
-        container.innerHTML = `<div class="col-12"><p class="text-muted">${t('devices.empty', 'Add your first device')} <a href="#" onclick="navigateTo('teach-in')">${t('nav.add_device', 'Add Device')}</a></p></div>`;
+    if (_deviceListCache.length === 0) {
+        container.innerHTML = `<p class="u-mut u-pad pt-3">${t('devices.empty', 'Add your first device')} <a href="#" onclick="navigateTo('teach-in'); return false;">${t('nav.add_device', 'Add Device')}</a></p>`;
         return;
     }
+    const devices = _sortedDevices(_deviceListCache).filter(_passesFilters);
+    if (devices.length === 0) {
+        container.innerHTML = `<p class="u-mut u-pad pt-3">${t('devices.no_match', 'No device matches.')}</p>`;
+        return;
+    }
+    container.appendChild(_deviceListHead());
 
     // Room: one group per room, by name, devices without a room last (#54).
     let groups = [[null, devices]];
@@ -295,58 +317,24 @@ function renderDevices() {
         if (byRoom.has('')) rooms.push('');
         groups = rooms.map(r => [r, byRoom.get(r)]);
     }
-    const label = room => room ? room : t('devices.no_room', 'No room');
-
-    if (_deviceView.view === 'list') {
-        const wrap = document.createElement('div');
-        wrap.className = 'col-12';
-        wrap.innerHTML = `
-            <div class="table-responsive">
-                <table class="table table-sm table-hover align-middle device-table mb-0">
-                    <thead><tr>
-                        <th>${t('devices.col_name', 'Name')}</th>
-                        <th class="d-none d-md-table-cell">${t('devices.col_address', 'Address')}</th>
-                        <th class="d-none d-lg-table-cell">EEP</th>
-                        <th class="d-none d-lg-table-cell">${t('devices.col_role', 'Role')}</th>
-                        <th class="d-none d-md-table-cell">${t('devices.col_room', 'Room')}</th>
-                        <th>${t('devices.col_status', 'Status')}</th>
-                        ${multiGateway() ? `<th class="d-none d-md-table-cell">${t('teach_in.gateway', 'Gateway')}</th>` : ''}
-                        <th>${t('devices.col_last_seen', 'Last seen')}</th>
-                        <th></th>
-                    </tr></thead>
-                    <tbody></tbody>
-                </table>
-            </div>`;
-        const body = wrap.querySelector('tbody');
-        groups.forEach(([room, members], i) => {
-            const g = room === null ? null : String(i);
-            if (g !== null) {
-                const head = document.createElement('tr');
-                head.className = 'device-group';
-                head.dataset.group = g;
-                head.innerHTML = `<th colspan="${multiGateway() ? 9 : 8}">${escapeHtml(label(room))}</th>`;
-                body.appendChild(head);
-            }
-            members.forEach(d => body.appendChild(_deviceRow(d, g)));
+    groups.forEach(([room, members], i) => {
+        const g = room === null ? null : String(i);
+        if (g !== null) {
+            const head = document.createElement('div');
+            head.className = 'u-grp device-group';
+            head.dataset.group = g;
+            head.textContent = room || t('devices.no_room', 'No room');
+            container.appendChild(head);
+        }
+        members.forEach(d => {
+            const row = _deviceRow(d, room === null);
+            if (g !== null) row.dataset.group = g;
+            container.appendChild(row);
         });
-        container.appendChild(wrap);
-    } else {
-        groups.forEach(([room, members], i) => {
-            const g = room === null ? null : String(i);
-            if (g !== null) {
-                const head = document.createElement('div');
-                head.className = 'col-12 device-group';
-                head.dataset.group = g;
-                head.innerHTML = `<h6 class="text-muted mt-2 mb-2">${escapeHtml(label(room))}</h6>`;
-                container.appendChild(head);
-            }
-            members.forEach(d => container.appendChild(_deviceCard(d, g)));
-        });
-    }
+    });
 
     // Re-apply search filter if query is active
-    const searchQuery = document.getElementById('device-search').value;
-    if (searchQuery) filterDevices();
+    if (document.getElementById('device-search').value) filterDevices();
 }
 
 // Several gateways (ADR-0057). Every gateway receives every device; the app
@@ -426,13 +414,13 @@ function _fillGatewaySelect(sel) {
 async function syncGatewayFromSender() {
     if (_gatewayList === null) await loadGatewayList();
     const sel = document.getElementById('device-gateway');
-    const derived = gatewayOfSender(document.querySelector('[name="sender_id"]')?.value.trim());
+    const derived = gatewayOfSender(document.querySelector('#device-form [name="sender_id"]')?.value.trim());
     if (sel && derived) { _fillGatewaySelect(sel); sel.value = derived; }
     updateSenderGatewayHint();
 }
 async function updateSenderGatewayHint() {
     const hint = document.getElementById('sender-gateway-hint');
-    const input = document.querySelector('[name="sender_id"]');
+    const input = document.querySelector('#device-form [name="sender_id"]');
     const sel = document.getElementById('device-gateway');
     const move = document.getElementById('sender-move-btn');
     if (!hint || !input || !sel) return;
@@ -463,7 +451,7 @@ async function updateSenderGatewayHint() {
 // New device: a gateway change brings a free sender ID of it. Editing: only
 // the hint, since a new sender needs a new teach-in.
 async function deviceGatewayChanged() {
-    const input = document.querySelector('[name="sender_id"]');
+    const input = document.querySelector('#device-form [name="sender_id"]');
     const derived = gatewayOfSender(input.value.trim());
     if (!_formEditing() && (!input.value.trim() || derived)) await assignSenderFromGateway();
     updateSenderGatewayHint();
@@ -479,7 +467,7 @@ async function assignSenderFromGateway() {
     const base = parseInt(g.range_base_id, 16);
     const off = await freeSenderOffset(base);
     if (off === null) return;
-    document.querySelector('[name="sender_id"]').value = '0x' + (base + off).toString(16).toUpperCase().padStart(8, '0');
+    document.querySelector('#device-form [name="sender_id"]').value = '0x' + (base + off).toString(16).toUpperCase().padStart(8, '0');
     updateSenderGatewayHint();
 }
 async function loadDevices() {
@@ -488,6 +476,11 @@ async function loadDevices() {
         const response = await fetch(getApiUrl('/api/devices?include=state'));
         _deviceListCache = await response.json();
         renderDevices();
+        if (_pendingDetail && currentPage === 'devices') {
+            const n = _pendingDetail;
+            _pendingDetail = null;
+            showDeviceDetail(n);
+        }
     } catch (error) {
         showToast(t('devices.load_failed', 'Failed to load devices'), 'danger');
     }
@@ -568,6 +561,14 @@ function toggleChannelField(rorg, func) {
     const r = String(rorg || '').toUpperCase().replace('0X', '');
     const f = String(func || '').toUpperCase().padStart(2, '0');
     group.style.display = (r === 'D2' && f === '01') ? '' : 'none';
+    syncFormSections();
+}
+// A form section with no visible field (cover settings on a sensor) hides
+// with its heading.
+function syncFormSections() {
+    document.querySelectorAll('#device-form [data-auto-section]').forEach(sec => {
+        sec.style.display = [...sec.querySelectorAll('.u-g > *')].some(c => c.style.display !== 'none') ? '' : 'none';
+    });
 }
 // 2-channel EEPs: one physical module, two independently switchable
 // outputs (matches _multichannel_eeps in the backend).
@@ -580,7 +581,7 @@ function isTwoChannelEep(rorg, func, type) {
 // A radiator valve (A5-20-01, -04, -06) stays a sensor in the role dropdown but is
 // answered from a sender ID of the gateway, set at teach-in (ADR-0029).
 function isValveForm() {
-    const v = n => ((document.querySelector(`[name="${n}"]`) || {}).value || '').toUpperCase().replace('0X', '');
+    const v = n => ((document.querySelector(`#device-form [name="${n}"]`) || {}).value || '').toUpperCase().replace('0X', '');
     return v('rorg') === 'A5' && v('func').padStart(2, '0') === '20' && ['01', '04', '06'].includes(v('type').padStart(2, '0'));
 }
 
@@ -650,6 +651,7 @@ function toggleSenderIdField(select) {
             if (cb) cb.checked = false;
         }
     }
+    syncFormSections();
 }
 // The fields that say WHICH physical module this entry is. Changing one does
 // not reconfigure anything over the air: the module keeps whatever it was
@@ -801,7 +803,7 @@ async function performSaveDevice(device, editMode, form) {
 
         // Clear edit mode and reset form state
         delete form.dataset.editMode;
-        document.querySelector('[name="name"]').readOnly = false;
+        document.querySelector('#device-form [name="name"]').readOnly = false;
         const submitBtn = form.querySelector('button[type="submit"]');
         if (submitBtn) submitBtn.textContent = t('teach_in.add_device', 'Add Device');
         const heading = document.querySelector('#step-2 h4');
@@ -827,6 +829,15 @@ async function performSaveDevice(device, editMode, form) {
         showToast(error.message, 'danger');
     }
 }
+// Cancel or back while editing: to the details of the device, which
+// navigateTo('devices') opens once the list is loaded.
+function cancelDeviceEdit() {
+    const name = document.getElementById('device-form')?.dataset.editMode;
+    resetDeviceForm();
+    if (name) _pendingDetail = name;
+    navigateTo('devices');
+}
+
 async function editDevice(name) {
     try {
         // encodeURIComponent, or a name containing '/' or '#' produces a URL
@@ -838,36 +849,41 @@ async function editDevice(name) {
         // Navigate to teach-in page
         navigateTo('teach-in');
 
+        // The form belongs to the device list here: menu entry, title and back
+        // button say so (the rest of the add page is hidden by CSS meanwhile).
+        markNav('devices');
+        setTop(t('device.edit_title', 'Edit device: {name}').replace('{name}', device.name), cancelDeviceEdit);
+
         // Go directly to step-2 (form) regardless of current wizard state
         document.querySelectorAll('.wizard-step').forEach((step, index) => {
             step.classList.toggle('active', index === 1);
         });
 
         // Fill in form fields
-        document.querySelector('[name="name"]').value = device.name;
-        document.querySelector('[name="address"]').value = device.address;
-        document.querySelector('[name="rorg"]').value = device.rorg;
-        document.querySelector('[name="func"]').value = device.func;
-        document.querySelector('[name="type"]').value = device.type;
-        document.querySelector('[name="description"]').value = device.description || '';
-        document.querySelector('[name="room"]').value = device.room || '';
-        document.querySelector('[name="actuator_type"]').value = device.actuator_type || '';
-        document.querySelector('[name="manufacturer"]').value = device.manufacturer || '';
-        document.querySelector('[name="model"]').value = device.model || '';
+        document.querySelector('#device-form [name="name"]').value = device.name;
+        document.querySelector('#device-form [name="address"]').value = device.address;
+        document.querySelector('#device-form [name="rorg"]').value = device.rorg;
+        document.querySelector('#device-form [name="func"]').value = device.func;
+        document.querySelector('#device-form [name="type"]').value = device.type;
+        document.querySelector('#device-form [name="description"]').value = device.description || '';
+        document.querySelector('#device-form [name="room"]').value = device.room || '';
+        document.querySelector('#device-form [name="actuator_type"]').value = device.actuator_type || '';
+        document.querySelector('#device-form [name="manufacturer"]').value = device.manufacturer || '';
+        document.querySelector('#device-form [name="model"]').value = device.model || '';
         // Reuse the role dropdown's own rules for which extra fields
         // are visible. This block used to carry its own copy that only
         // showed "invert" for covers, so editing a switch never
         // offered "Invert reported state".
-        toggleSenderIdField(document.querySelector('[name="actuator_type"]'));
+        toggleSenderIdField(document.querySelector('#device-form [name="actuator_type"]'));
         // Fill the values after the toggle, which clears what it hides.
-        document.querySelector('[name="sender_id"]').value = device.sender_id || '';
-        const invertCb = document.querySelector('[name="invert"]');
+        document.querySelector('#device-form [name="sender_id"]').value = device.sender_id || '';
+        const invertCb = document.querySelector('#device-form [name="invert"]');
         if (invertCb) invertCb.checked = !!device.invert;
-        const travelField = document.querySelector('[name="travel_time"]');
+        const travelField = document.querySelector('#device-form [name="travel_time"]');
         if (travelField) travelField.value = device.travel_time || '';
-        const pressField = document.querySelector('[name="press_time"]');
+        const pressField = document.querySelector('#device-form [name="press_time"]');
         if (pressField) pressField.value = device.press_time || '';
-        const posCb = document.querySelector('[name="position_control"]');
+        const posCb = document.querySelector('#device-form [name="position_control"]');
         if (posCb) posCb.checked = !!device.position_control;
 
         // Availability watchdog: a stored 0 means off, anything else is the
@@ -880,13 +896,15 @@ async function editDevice(name) {
         toggleAvailabilityField();
 
         // Channel (2-channel D2-01 modules)
-        const chField = document.querySelector('[name="channel"]');
+        const chField = document.querySelector('#device-form [name="channel"]');
         if (chField) chField.value = String(device.channel || 0);
         toggleChannelField(device.rorg, device.func);
 
         // Mark as edit mode
         const form = document.getElementById('device-form');
         form.dataset.editMode = name;
+        document.getElementById('device-edit-title').textContent = t('device.edit_title', 'Edit device: {name}').replace('{name}', device.name);
+        document.getElementById('device-edit-back').textContent = device.name;
         // After editMode: the gateway as stored, a sender in a range wins
         if (_gatewayList === null) await loadGatewayList();
         const gwSel = document.getElementById('device-gateway');
@@ -908,7 +926,7 @@ async function editDevice(name) {
         // rename since it changes the MQTT topics.
         const submitBtn = form.querySelector('button[type="submit"]');
         if (submitBtn) submitBtn.textContent = t('device.save', 'Save Device');
-        document.querySelector('[name="name"]').readOnly = false;
+        document.querySelector('#device-form [name="name"]').readOnly = false;
 
         // Update heading
         const heading = document.querySelector('#step-2 h4');
@@ -935,6 +953,44 @@ async function getMqttPrefix() {
     return _mqttPrefix || 'enoceanmqtt';
 }
 
+// "Funk" card, several gateways only: the gateway the commands go through and
+// what each gateway heard of the device.
+function _radioCardHtml(device) {
+    const send = sendGatewayOf(device);
+    const heard = device._heard || {};
+    const rows = (_gatewayList || []).map(g => {
+        const h = heard[g.name];
+        const s = gatewayState(g);
+        const note = s === 'ok' ? '' : ` <small class="u-mut">${escapeHtml(s === 'bad' ? t('devices.gw_offline_short', 'offline') : t('devices.gw_no_answer_short', 'no answer'))}</small>`;
+        return `<tr>
+            <th scope="row"><span class="u-bar" style="gap: 6px;">${escapeHtml(g.name)}${send === g.name ? ` <span class="u-tag">${escapeHtml(t('devices.tag_sends', 'sends'))}</span>` : ''}${note}</span></th>
+            <td>${h ? `<span class="u-sig${s === 'ok' ? '' : ' u-old'}"><i class="bi bi-reception-4" aria-hidden="true"></i><span class="u-num">${escapeHtml(_dbmText(h[1]))}</span></span>` : `<span class="u-mut">${escapeHtml(t('devices.never_heard', 'never heard'))}</span>`}</td>
+            <td class="u-num" style="text-align: right;">${h ? escapeHtml(_relativeTime(new Date(h[0] * 1000).toISOString())) : ''}</td>
+        </tr>`;
+    }).join('');
+    const intro = device.sender_id && send
+        ? `<p><strong style="font-weight: 500;">${escapeHtml(t('device.send_gateway', 'Sends through'))} ${escapeHtml(send)}.</strong> <span class="u-mut">${escapeHtml(gatewayOfSender(device.sender_id)
+            ? t('device.gateway_ok', 'The sender ID lies in the range of this gateway.')
+            : t('device.gateway_fallback', 'The sender ID lies in no gateway\'s range: commands go through the gateway chosen here.'))}</span></p>`
+        : `<p class="u-mut">${escapeHtml(t('devices.receive_only', 'receive only'))}</p>`;
+    return `<section class="u-card" style="order: 2;">
+        <header><h3 class="h5 m-0">${t('devices.radio', 'Radio')}</h3></header>
+        <div class="u-pad" style="padding-bottom: 10px;">${intro}</div>
+        <table class="u-t"><thead><tr>
+            <th scope="col" style="width: 44%;">${t('device.reception', 'Reception')}</th>
+            <th scope="col" style="width: 30%;">${t('devices.signal', 'Signal')}</th>
+            <th scope="col" style="width: 26%; text-align: right;">${t('devices.col_last_seen', 'Last seen')}</th>
+        </tr></thead><tbody>${rows}</tbody></table>
+    </section>`;
+}
+
+// Back from the details to the list (desktop link and phone bar).
+function showDeviceList() {
+    _pendingDetail = null;
+    _showDeviceList();
+    window.scrollTo(0, 0);
+}
+
 async function showDeviceDetail(name) {
     try {
         const response = await fetch(getApiUrl(`/api/devices/${encodeURIComponent(name)}`));
@@ -956,143 +1012,95 @@ async function showDeviceDetail(name) {
         // that. Anyone looking for their state topic was sent to one that does
         // not exist.
         const prefix = await getMqttPrefix();
+        if (_gatewayList === null) await loadGatewayList();
 
-        // The other channel of a two-channel module is a separate device, so
-        // the full list decides whether it is still missing (ADR-0048).
+        // The full list decides whether the other channel of a two-channel
+        // module is still missing (ADR-0048) and has the last state and
+        // reading, which the single-device call does not.
         let missingChannel = null;
-        if (isTwoChannelEep(device.rorg, device.func, device.type)) {
-            try {
-                const lRes = await fetch(getApiUrl('/api/devices'));
-                if (lRes.ok) missingChannel = _missingChannel(device, await lRes.json());
-            } catch (e) { /* no button */ }
-        }
+        let listed = {};
+        try {
+            const lRes = await fetch(getApiUrl('/api/devices?include=state'));
+            if (lRes.ok) {
+                const all = await lRes.json();
+                listed = all.find(d => d.name === device.name) || {};
+                if (isTwoChannelEep(device.rorg, device.func, device.type)) missingChannel = _missingChannel(device, all);
+            }
+        } catch (e) { /* no button, no state */ }
 
-        // Build detail view in the devices page
-        const container = document.getElementById('device-list');
+        const nameJs = escapeHtml(JSON.stringify(device.name));
+        const canSend = !!device.sender_id;
+        const current = listed._value || listed._state;
+        const editLabel = t('device.edit', 'Edit Device');
+
+        const accSummary = (icon, title, note) => `<summary><i class="bi bi-${icon} u-ch" aria-hidden="true"></i><b>${title}</b>${note}</summary>`;
+        const mqttAcc = `<details class="u-acc">${accSummary('chevron-right', t('device.mqtt_topics', 'MQTT Topics'), `<span class="u-mut u-mono">${escapeHtml(prefix)}/…</span>`)}
+            <div class="u-bd"><small class="u-mono">
+                <code>${escapeHtml(prefix)}/${escapeHtml(device.name)}/state</code><br>
+                ${canSend ? `<code>${escapeHtml(prefix)}/${escapeHtml(device.name)}/set</code>` : ''}
+            </small></div></details>`;
+        const recomAcc = device.rorg === 'D2' && canSend ? `<details class="u-acc">${accSummary('chevron-right', t('recom.title', 'Pair with QR code'), '<span></span>')}
+            <div class="u-bd">
+                <p class="u-hint">${t('recom.hint', 'For actuators paired by their QR label, e.g. OPUS BRiDGE: enter the text of the QR code. The app writes its sender ID into the device; wall switches the device has learned stay. Use the transceiver\'s Base ID as sender ID. Confirmed on OPUS 563.010 and 563.076.')}</p>
+                <div class="input-group">
+                    <input type="password" class="form-control" id="recom-qr" autocomplete="off" placeholder="30S...+1P...+10Z00+11Z...">
+                    <button type="button" class="btn btn-primary" onclick="recomPair(${nameJs})">${t('recom.pair', 'Pair')}</button>
+                </div>
+                <div id="recom-result" class="small"></div>
+            </div></details>` : '';
+        const secureAcc = ['D2', 'A5'].includes(device.rorg) && canSend ? `<details class="u-acc">${accSummary('chevron-right', t('secure.title', 'Encrypted sending'), '<span></span>')}
+            <div class="u-bd">
+                <p class="u-hint">${t('secure.hint', 'Only for devices that require encrypted commands. Put the device into pairing mode, then send the key. From then on every command addressed to it is encrypted, and a device that did not take the key ignores them: then press Stop. Not confirmed on a real device.')}</p>
+                <div class="input-group">
+                    <select class="form-select" id="secure-parts" aria-label="${escapeHtml(t('secure.title', 'Encrypted sending'))}">
+                        <option value="3">${t('secure.three', '3 telegrams, addressed')}</option>
+                        <option value="2">${t('secure.two', '2 telegrams, broadcast')}</option>
+                    </select>
+                    <button type="button" class="btn btn-primary" onclick="secureTeachIn(${nameJs})">${t('secure.send', 'Send key')}</button>
+                    <button type="button" class="btn btn-outline-secondary" onclick="secureStop(${nameJs})">${t('secure.stop', 'Stop')}</button>
+                </div>
+                <div id="secure-result" class="small"></div>
+            </div></details>` : '';
+
+        const testButtons = !device.actuator_type ? '' : device.actuator_type === 'cover' ? `
+            <button type="button" class="u-btn" data-test-command="OPEN"><i class="bi bi-arrow-up"></i> ${t('device.open', 'Open')}</button>
+            <button type="button" class="u-btn" data-test-command="STOP"><i class="bi bi-stop-fill"></i> ${t('device.stop', 'Stop')}</button>
+            <button type="button" class="u-btn" data-test-command="CLOSE"><i class="bi bi-arrow-down"></i> ${t('device.close', 'Close')}</button>` : `
+            <button type="button" class="u-btn" data-test-command="ON"><i class="bi bi-power"></i> ${t('device.test_on', 'Test ON')}</button>
+            <button type="button" class="u-btn" data-test-command="OFF"><i class="bi bi-power"></i> ${t('device.test_off', 'Test OFF')}</button>`;
+
+        const prop = (label, value) => value ? `<dt>${label}</dt><dd>${value}</dd>` : '';
+        const container = document.getElementById('device-detail');
         container.innerHTML = `
-            <div class="col-12">
-                <div class="mb-3">
-                    <button class="btn btn-outline-secondary btn-sm" onclick="loadDevices()">
-                        <i class="bi bi-arrow-left"></i> ${t('device.back', 'Back to Devices')}
-                    </button>
-                    <button class="btn btn-outline-primary btn-sm ms-2" data-action="edit">
-                        <i class="bi bi-pencil"></i> ${t('device.edit', 'Edit Device')}
-                    </button>
-                    ${missingChannel !== null ? `
-                    <button class="btn btn-outline-success btn-sm ms-2" data-action="clone-channel">
-                        <i class="bi bi-copy"></i> ${escapeHtml(t('device.clone_channel', 'Add channel {n}').replace('{n}', missingChannel + 1))}
-                    </button>` : ''}
-                </div>
-
-                <div class="card mb-3">
-                    <div class="card-header">
-                        <h5 class="mb-0"><i class="bi bi-cpu"></i> ${escapeHtml(device.name)}</h5>
-                    </div>
-                    <div class="card-body">
-                        <div class="row">
-                            <div class="col-md-6">
-                                <table class="table table-sm">
-                                    <tr><th>${t('device.address', 'Address')}</th><td><code>${escapeHtml(device.address)}</code></td></tr>
-                                    <tr><th>${t('device.eep_profile', 'EEP Profile')}</th><td><span class="badge bg-primary">${escapeHtml(device.rorg)}-${escapeHtml(device.func)}-${escapeHtml(device.type)}</span></td></tr>
-                                    ${device.description ? `<tr><th>${t('device.description', 'Description')}</th><td>${escapeHtml(device.description)}</td></tr>` : ''}
-                                    ${device.room ? `<tr><th>${t('device.room', 'Room')}</th><td>${escapeHtml(device.room)}</td></tr>` : ''}
-                                    ${device.sender_id ? `<tr><th>${t('device.sender_id', 'Sender ID')}</th><td><code>${escapeHtml(device.sender_id)}</code></td></tr>` : ''}
-                                    ${gatewayRowsHtml(device)}
-                                    ${device.actuator_type ? `<tr><th>${t('device.device_role', 'Device Role')}</th><td><span class="badge bg-warning text-dark">${escapeHtml(device.actuator_type)}</span></td></tr>` : ''}
-                                    ${device.manufacturer ? `<tr><th>${t('device.manufacturer', 'Manufacturer')}</th><td>${escapeHtml(device.manufacturer)}</td></tr>` : ''}
-                                    ${device.model ? `<tr><th>${t('device.model', 'Model')}</th><td>${escapeHtml(device.model)}</td></tr>` : ''}
-                                </table>
-                            </div>
-                            <div class="col-md-6">
-                                <h6>${t('device.mqtt_topics', 'MQTT Topics')}</h6>
-                                <small class="text-muted">
-                                    <code>${escapeHtml(prefix)}/${escapeHtml(device.name)}/state</code><br>
-                                    ${device.sender_id ? `<code>${escapeHtml(prefix)}/${escapeHtml(device.name)}/set</code>` : ''}
-                                </small>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                ${device.rorg === 'D2' && device.sender_id ? `
-                <div class="card mb-3">
-                    <div class="card-header"><i class="bi bi-qr-code"></i> ${t('recom.title', 'Pair with QR code')}</div>
-                    <div class="card-body">
-                        <p class="small text-muted mb-2">${t('recom.hint', 'For actuators paired by their QR label, e.g. OPUS BRiDGE: enter the text of the QR code. The app writes its sender ID into the device; wall switches the device has learned stay. Use the transceiver\'s Base ID as sender ID. Confirmed on OPUS 563.010 and 563.076.')}</p>
-                        <div class="input-group">
-                            <input type="password" class="form-control" id="recom-qr" autocomplete="off" placeholder="30S...+1P...+10Z00+11Z...">
-                            <button class="btn btn-primary" onclick="recomPair(${escapeHtml(JSON.stringify(device.name))})">${t('recom.pair', 'Pair')}</button>
-                        </div>
-                        <div id="recom-result" class="small mt-2"></div>
-                    </div>
-                </div>` : ''}
-
-                ${['D2', 'A5'].includes(device.rorg) && device.sender_id ? `
-                <details class="card mb-3">
-                    <summary class="card-header"><i class="bi bi-shield-lock"></i> ${t('secure.title', 'Encrypted sending')}</summary>
-                    <div class="card-body">
-                        <p class="small text-muted mb-2">${t('secure.hint', 'Only for devices that require encrypted commands. Put the device into pairing mode, then send the key. From then on every command addressed to it is encrypted, and a device that did not take the key ignores them: then press Stop. Not confirmed on a real device.')}</p>
-                        <div class="input-group">
-                            <select class="form-select" id="secure-parts">
-                                <option value="3">${t('secure.three', '3 telegrams, addressed')}</option>
-                                <option value="2">${t('secure.two', '2 telegrams, broadcast')}</option>
-                            </select>
-                            <button class="btn btn-primary" onclick="secureTeachIn(${escapeHtml(JSON.stringify(device.name))})">${t('secure.send', 'Send key')}</button>
-                            <button class="btn btn-outline-secondary" onclick="secureStop(${escapeHtml(JSON.stringify(device.name))})">${t('secure.stop', 'Stop')}</button>
-                        </div>
-                        <div id="secure-result" class="small mt-2"></div>
-                    </div>
-                </details>` : ''}
-
-                ${device.actuator_type ? `
-                <div class="card mb-3">
-                    <div class="card-header bg-warning bg-opacity-25">
-                        <h6 class="mb-0"><i class="bi bi-lightning"></i> ${t('device.actuator_test', 'Actuator Test')}</h6>
-                    </div>
-                    <div class="card-body">
-                        <p class="small text-muted mb-2">${t('device.actuator_hint', 'Send F6 rocker commands directly to test if teach-in was successful.')}</p>
-                        <div class="d-flex gap-2 align-items-center flex-wrap">
-                            ${device.actuator_type === 'cover' ? `
-                                <button class="btn btn-success" data-test-command="OPEN">
-                                    <i class="bi bi-arrow-up"></i> ${t('device.open', 'Open')}
-                                </button>
-                                <button class="btn btn-secondary" data-test-command="STOP">
-                                    <i class="bi bi-stop-fill"></i> ${t('device.stop', 'Stop')}
-                                </button>
-                                <button class="btn btn-danger" data-test-command="CLOSE">
-                                    <i class="bi bi-arrow-down"></i> ${t('device.close', 'Close')}
-                                </button>
-                            ` : `
-                                <button class="btn btn-success" data-test-command="ON">
-                                    <i class="bi bi-power"></i> ${t('device.test_on', 'Test ON')}
-                                </button>
-                                <button class="btn btn-danger" data-test-command="OFF">
-                                    <i class="bi bi-power"></i> ${t('device.test_off', 'Test OFF')}
-                                </button>
-                            `}
-                            <span id="test-actuator-result" class="small"></span>
-                        </div>
-                    </div>
-                </div>
-                ` : ''}
-
-                <div class="card">
-                    <div class="card-header d-flex justify-content-between align-items-center">
-                        <span><i class="bi bi-clock-history"></i> ${t('device.recent_telegrams', 'Recent Telegrams for')} ${device.name}</span>
-                        <small class="text-muted">${telegrams.length} ${t('device.telegrams_count', 'telegram(s)')}</small>
-                    </div>
-                    <div class="card-body" style="max-height: 400px; overflow-y: auto;">
+            <div class="u-bar">
+                <a href="#" class="u-dt" style="width: 100%;" onclick="showDeviceList(); return false;">${t('device.back', 'Back to Devices')}</a>
+                <h2 class="u-title u-dt flex-grow-1">${escapeHtml(device.name)}</h2>
+                <span class="flex-grow-1 u-ph"></span>
+                <button type="button" class="u-btn u-pri" data-action="edit"><i class="bi bi-pencil"></i> ${editLabel}</button>
+                ${_cloneChannelButton(missingChannel)}
+                <button type="button" class="u-btn u-del" data-action="delete"><i class="bi bi-trash"></i> ${t('device.delete', 'Delete')}</button>
+            </div>
+            <div class="u-two u-sw">
+                <div class="u-col">
+                    ${multiGateway() ? _radioCardHtml(device) : ''}
+                    <section class="u-card" style="order: 4;">${mqttAcc}${secureAcc}${recomAcc}</section>
+                    <section class="u-card" style="order: 5;">
+                        <header>
+                            <h3 class="h5 m-0">${t('device.recent_telegrams', 'Recent Telegrams for')} ${escapeHtml(device.name)}</h3>
+                            <small class="u-mut u-sp">${telegrams.length} ${t('device.telegrams_count', 'telegram(s)')}</small>
+                        </header>
+                        <div class="u-pad" style="max-height: 400px; overflow-y: auto;">
                         ${telegrams.length === 0
-                            ? `<p class="text-muted">${t('device.no_telegrams', 'No telegrams received from this device yet')}</p>`
+                            ? `<p class="u-mut">${t('device.no_telegrams', 'No telegrams received from this device yet')}</p>`
                             : `<div class="table-responsive"><table class="table table-sm">
                                 <thead><tr><th>${t('telegram.time', 'Time')}</th><th>${t('telegram.rorg', 'RORG')}</th><th>${t('telegram.data', 'Data')}</th><th>${t('telegram.dbm', 'dBm')}</th>${multiGateway() ? `<th>${t('teach_in.gateway', 'Gateway')}</th>` : ''}<th>${t('telegram.teach_in', 'Teach-In')}</th></tr></thead>
                                 <tbody>
                                     ${telegrams.map(tg => `
                                         <tr>
                                             <td><small>${new Date(tg.timestamp).toLocaleTimeString()}</small></td>
-                                            <td><span class="badge bg-secondary">${tg.rorg}</span></td>
-                                            <td><code>${tg.data || '-'}</code></td>
-                                            <td>${tg.dbm ? tg.dbm + ' dBm' : '<span class="text-muted">N/A</span>'}</td>
+                                            <td><span class="badge bg-secondary">${escapeHtml(tg.rorg)}</span></td>
+                                            <td><code>${escapeHtml(tg.data || '-')}</code></td>
+                                            <td class="text-nowrap">${tg.dbm ? escapeHtml(String(tg.dbm)): '-'}</td>
                                             ${multiGateway() ? `<td>${escapeHtml(tg.gateway || '')}</td>` : ''}
                                             <td>${tg.is_teach_in ? '<span class="badge bg-warning">Yes</span>' : '-'}</td>
                                         </tr>
@@ -1100,17 +1108,50 @@ async function showDeviceDetail(name) {
                                 </tbody>
                             </table></div>`
                         }
-                    </div>
+                        </div>
+                    </section>
                 </div>
-            </div>
-        `;
-        // Same reason as the device cards: the name stays out of the markup and
+                <div class="u-col">
+                    <section class="u-card" style="order: 1;">
+                        <header><h3 class="h5 m-0">${t('device.state_test', 'State and test')}</h3></header>
+                        <div class="u-pad" style="display: flex; flex-direction: column; gap: 14px;">
+                            <p style="font-size: 24px; line-height: 1.2; margin: 0;">${current ? escapeHtml(String(current)) : `<span class="u-mut">${escapeHtml(t('device.no_state', 'No state known yet'))}</span>`}</p>
+                            <small class="u-mut">${t('devices.col_last_seen', 'Last seen')}: ${escapeHtml(_relativeTime(listed._last_seen))}</small>
+                            ${device.actuator_type ? `
+                            <span class="u-lab">${t('device.actuator_test', 'Actuator Test')}</span>
+                            <div class="u-bar">${testButtons}<span id="test-actuator-result" class="small"></span></div>
+                            <p class="u-hint">${t('device.actuator_hint', 'Send F6 rocker commands directly to test if teach-in was successful.')}</p>` : ''}
+                        </div>
+                    </section>
+                    <section class="u-card" style="order: 3;">
+                        <header><h3 class="h5 m-0">${t('device.properties', 'Properties')}</h3></header>
+                        <div class="u-pad"><dl class="u-dl">
+                            ${prop(t('device.room', 'Room'), escapeHtml(device.room || ''))}
+                            ${prop(t('device.description', 'Description'), escapeHtml(device.description || ''))}
+                            ${prop(t('device.device_role', 'Device Role'), escapeHtml(device.actuator_type || ''))}
+                            ${prop(t('device.eep_profile', 'EEP Profile'), `<span class="u-mono">${escapeHtml(device.rorg)}-${escapeHtml(device.func)}-${escapeHtml(device.type)}</span>`)}
+                            ${prop(t('device.address', 'Address'), `<span class="u-mono">${escapeHtml(device.address)}</span>`)}
+                            ${prop(t('device.sender_id', 'Sender ID'), device.sender_id ? `<span class="u-mono">${escapeHtml(device.sender_id)}</span>` : '')}
+                            ${prop(t('device.manufacturer', 'Manufacturer'), escapeHtml(device.manufacturer || ''))}
+                            ${prop(t('device.model', 'Model'), escapeHtml(device.model || ''))}
+                        </dl></div>
+                    </section>
+                </div>
+            </div>`;
+        // Same reason as the list rows: the name stays out of the markup and
         // is carried by the closure instead (#36).
         container.querySelector('[data-action="edit"]').addEventListener('click', () => editDevice(device.name));
+        container.querySelector('[data-action="delete"]').addEventListener('click', () => deleteDevice(device.name));
         container.querySelector('[data-action="clone-channel"]')?.addEventListener('click',
             () => cloneMissingChannel(device, missingChannel));
         container.querySelectorAll('[data-test-command]').forEach(btn =>
             btn.addEventListener('click', () => testActuator(device.name, btn.dataset.testCommand)));
+
+        _detailName = device.name;
+        document.getElementById('devices-list-view').style.display = 'none';
+        container.style.display = '';
+        setTop(device.name, showDeviceList);
+        window.scrollTo(0, 0);
     } catch (error) {
         showToast(t('device.details_failed', 'Failed to load device details'), 'danger');
     }

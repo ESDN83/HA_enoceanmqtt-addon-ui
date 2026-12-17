@@ -181,7 +181,9 @@ async def get_status(request: Request) -> Dict[str, Any]:
             "port": serial_handler.port if serial_handler else os.getenv("ENOCEAN_PORT", "not configured"),
             # Every gateway (ADR-0057), gateway 1 first
             "gateways": [{"name": g.name, "port": g.port, "connected": g.is_connected,
-                          "base_id": g.base_id} for g in serial_handler.gateways] if serial_handler else [],
+                          "base_id": g.base_id,
+                          # epoch of the last telegram, only tracked with several gateways
+                          "last_rx": serial_handler.last_rx.get(g.name)} for g in serial_handler.gateways] if serial_handler else [],
         },
         "devices": {
             "count": device_manager.device_count if device_manager else 0
