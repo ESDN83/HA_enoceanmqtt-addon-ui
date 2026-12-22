@@ -59,6 +59,9 @@ class Device:
     # Base ID range (a chip ID, a gateway never connected); "" = gateway 1.
     # A sender in a range always goes through that gateway (ADR-0057).
     gateway: str = ""
+    # Room controller only: Home Assistant sensor with the room temperature
+    # that is sent along with the set point. See ADR-0059.
+    temperature_entity: str = ""
 
     @property
     def eep_id(self) -> str:
@@ -97,7 +100,8 @@ class Device:
             channel=int(data.get("channel", 0) or 0),
             availability_timeout=int(data.get("availability_timeout", 0) or 0),
             model=data.get("model", "") or "",
-            gateway=data.get("gateway", "") or ""
+            gateway=data.get("gateway", "") or "",
+            temperature_entity=data.get("temperature_entity", "") or ""
         )
 
 

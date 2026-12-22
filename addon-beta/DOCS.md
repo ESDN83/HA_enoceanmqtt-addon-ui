@@ -408,6 +408,32 @@ Teach-In" has to be clicked several times in a row:
 - A battery-low telegram leaves *Smoke* as it was
 - Not yet confirmed on real hardware: please report in issue #58
 
+### Heating Actuators (Eltako F4H12, A5-10-06)
+
+Not yet confirmed on real hardware, please report.
+
+- The actuator compares set point and room temperature itself. The app takes
+  the place of the room temperature controller and sends both.
+- One device in this app per channel, each with its own sender offset.
+- Teach-in: choose the channel with the actuator's lower rotary switch, turn
+  the middle one to LRN, then **Add Device > Teach In Actuator**, type
+  *Heating*, address empty, **Send Teach-In**. The actuator's LED goes out. A
+  controller already learned on that channel is replaced.
+- **Save device**, then choose any Home Assistant temperature sensor under
+  *Room temperature from*.
+- In Home Assistant it is a thermostat (climate) with heat and off, 8 to
+  30 °C. Off sends 8 °C, the actuator's frost protection.
+- The app sends on every change and at least every 10 minutes. *Last Sent*
+  shows when.
+- Without a room temperature nothing is sent. After one hour without a
+  telegram the actuator switches to its fault operation and heats in fixed
+  intervals.
+- A sensor that dies but keeps its last value is not noticed. For an EnOcean
+  sensor tick *Report as unavailable when the device goes silent* on that
+  device.
+- By hand: `mqtt.publish` to `enoceanmqtt/<device>/set` with a temperature,
+  `heat` or `off`.
+
 ### Radiator Valves (A5-20-01, e.g. Micropelt MVA004 / SAM)
 - The valve only listens for about a second after it transmits, so the app
   answers every telegram from it at once. A value you set in Home Assistant is

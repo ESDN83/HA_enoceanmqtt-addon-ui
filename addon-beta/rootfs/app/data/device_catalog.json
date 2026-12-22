@@ -210,6 +210,32 @@
       "art": "din14"
     },
     {
+      "id": "eltako-f4h12",
+      "name": "Eltako F4H12 heating actuator, 4 channels (DIN rail)",
+      "manufacturer": "Eltako",
+      "models": [
+        "F4H12-12V DC"
+      ],
+      "category": "DIN rail actuators behind a FAM12 radio module",
+      "method": "actuator",
+      "eep": "A5-10-06",
+      "actuator_type": "climate",
+      "teach": [
+        "One device in this app per channel, each with its own sender offset. The app takes the place of the room temperature controller.",
+        "Choose the channel with the lower rotary switch and turn the middle one to LRN 1 or LRN 2; the LED blinks slowly.",
+        "Actuator Teach-In: type Heating, leave the address empty, Send Teach-In. The LED goes out: learned. A controller already learned on that channel is replaced.",
+        "Click Save device under the teach-in result and choose the Home Assistant sensor with the room temperature. Afterwards turn the actuator's switches back to normal operation."
+      ],
+      "id_where": "No radio ID needed, the app uses the Sender ID as address.",
+      "notes": [
+        "Not yet confirmed on real hardware, please report.",
+        "No state from the actuator: Home Assistant shows what was sent.",
+        "After one hour without a telegram the actuator switches to fault operation, its LED blinks slowly. The app sends at least every 10 minutes while the sensor has a value."
+      ],
+      "source": "Eltako manual 30 400 132 and \"Inhalte der Eltako-Funktelegramme\"",
+      "art": "din14"
+    },
+    {
       "id": "micropelt-mva004",
       "name": "Micropelt radiator valve",
       "manufacturer": "Micropelt",

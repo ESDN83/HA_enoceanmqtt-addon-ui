@@ -15,6 +15,7 @@ import logging
 from typing import Dict, List, Optional, Any
 import yaml
 import aiofiles
+from core.room_control import ROLE as ROOM_ROLE, TEMP_MIN as ROOM_MIN, TEMP_MAX as ROOM_MAX
 from core.valve_control import is_valve_eep, TEMP_RANGE as VALVE_TEMP_RANGE, SUMMER_EEPS as VALVE_SUMMER_EEPS
 
 logger = logging.getLogger(__name__)
@@ -1782,6 +1783,10 @@ class MappingManager:
 
             # Return early, actuators don't need sensor entities from EEP profile
             # Still add diagnostic entities below
+        elif actuator_type == ROOM_ROLE:
+            configs.extend(self._room_control_configs(
+                eep_id, device_address, device_sender, device_name, mqtt_prefix,
+                device_info, avail_config, entity_name))
         else:
             # Sensor mode: create entities from EEP mapping
             mapping = self.get_mapping(eep_id)
@@ -2156,6 +2161,40 @@ class MappingManager:
             config.update(extra)
             out.append({"component": component, "unique_id": uid, "config": config})
         return out
+
+    def _room_control_configs(self, eep_id, device_address, device_sender, device_name,
+                              mqtt_prefix, device_info, avail_config, entity_name) -> List[Dict[str, Any]]:
+        """The thermostat of a heating actuator the app is the room
+        controller for (ADR-0059), and when it last sent to it."""
+        topic = f"{mqtt_prefix}/{device_name}"
+        common = {"device": device_info, "availability": avail_config}
+        climate_uid = self.build_unique_id(eep_id, device_address, device_sender, ROOM_ROLE)
+        sent_uid = self.build_unique_id(eep_id, device_address, device_sender, "LAST_SENT")
+        object_id = f"{device_name}".lower().replace(" ", "_")
+        return [
+            {"component": "climate", "unique_id": climate_uid, "config": {
+                "name": entity_name,
+                "unique_id": climate_uid,
+                "object_id": object_id,
+                "modes": ["heat", "off"],
+                "mode_command_topic": f"{topic}/set/mode",
+                "mode_state_topic": f"{topic}/state",
+                "mode_state_template": "{{ value_json.SET_MODE }}",
+                "temperature_command_topic": f"{topic}/set/target_temperature",
+                "temperature_state_topic": f"{topic}/state",
+                "temperature_state_template": "{{ value_json.SET_TEMP }}",
+                "current_temperature_topic": f"{topic}/state",
+                "current_temperature_template": "{{ value_json.ROOM_TEMP }}",
+                "min_temp": ROOM_MIN, "max_temp": ROOM_MAX, "temp_step": 0.5,
+                "precision": 0.1, "temperature_unit": "C", **common}},
+            {"component": "sensor", "unique_id": sent_uid, "config": {
+                "name": "Last Sent",
+                "unique_id": sent_uid,
+                "object_id": f"{object_id}_last_sent",
+                "state_topic": f"{topic}/state",
+                "value_template": "{{ value_json.LAST_SENT if value_json.LAST_SENT else None }}",
+                "device_class": "timestamp", "entity_category": "diagnostic", **common}},
+        ]
 
     def _valve_control_configs(self, eep_id, device_address, device_name, mqtt_prefix,
                                device_info, avail_config) -> List[Dict[str, Any]]:

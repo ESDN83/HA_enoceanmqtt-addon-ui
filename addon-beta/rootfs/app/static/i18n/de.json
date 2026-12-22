@@ -738,5 +738,12 @@
   "profile.col_telegram": "Im Telegramm",
   "profile.col_ha": "In Home Assistant",
   "profile.used_by": "Benutzt von",
-  "profile.used_by_none": "Noch kein Gerät benutzt dieses Profil."
+  "profile.used_by_none": "Noch kein Gerät benutzt dieses Profil.",
+  "teach_in.climate_hint": "Die App tritt an die Stelle eines Raumtemperaturreglers. Ein Telegramm pro Kanal, jeder Kanal mit eigenem Sender-Offset. Kanal am Aktor wählen, auf Lernen stellen, dann senden. Ein auf diesem Kanal schon eingelernter Regler wird ersetzt. Adresse leer lassen, wenn der Aktor keine eigene Funkadresse hat (F4H12).",
+  "teach_in.actuator_climate": "Aktor: Heizung",
+  "devform.sec_climate": "Heizung",
+  "devform.sec_climate_hint": "Nur für die Rolle Heizung, Profil A5-10-06.",
+  "teach_in.temperature_entity": "Raumtemperatur von *",
+  "teach_in.temperature_entity_hint": "Ein beliebiger Temperatursensor in Home Assistant. Die App sendet den Wert zusammen mit dem Sollwert an den Aktor, mindestens alle 10 Minuten. Ohne Temperatur wird nichts gesendet, dann schaltet der Aktor nach etwa einer Stunde in seinen Störbetrieb. Hat der Aktor keine Funkadresse, die Sender-ID auch als Adresse eintragen.",
+  "device.send_now": "Jetzt senden"
 }

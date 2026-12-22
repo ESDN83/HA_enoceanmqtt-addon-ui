@@ -738,5 +738,12 @@
   "profile.col_telegram": "Dans le télégramme",
   "profile.col_ha": "Dans Home Assistant",
   "profile.used_by": "Utilisé par",
-  "profile.used_by_none": "Aucun appareil n'utilise encore ce profil."
+  "profile.used_by_none": "Aucun appareil n'utilise encore ce profil.",
+  "teach_in.climate_hint": "L'application prend la place d'un régulateur de température ambiante. Un télégramme par canal, chaque canal avec son propre décalage d'émetteur. Choisissez le canal sur l'actionneur, passez-le en mode apprentissage, puis envoyez. Un régulateur déjà appris sur ce canal est remplacé. Laissez l'adresse vide si l'actionneur n'a pas d'adresse radio (F4H12).",
+  "teach_in.actuator_climate": "Actionneur : Chauffage",
+  "devform.sec_climate": "Chauffage",
+  "devform.sec_climate_hint": "Uniquement pour le rôle Chauffage, profil A5-10-06.",
+  "teach_in.temperature_entity": "Température ambiante de *",
+  "teach_in.temperature_entity_hint": "N'importe quel capteur de température de Home Assistant. L'application l'envoie à l'actionneur avec la consigne, au moins toutes les 10 minutes. Sans température, rien n'est envoyé et l'actionneur passe en mode de secours après environ une heure. Si l'actionneur n'a pas d'adresse radio, indiquez aussi l'ID émetteur comme adresse.",
+  "device.send_now": "Envoyer maintenant"
 }

@@ -162,6 +162,22 @@ async def get_ha_areas() -> Dict[str, Any]:
         return {"areas": []}
 
 
+@router.get("/ha-temperature-sensors")
+async def get_ha_temperature_sensors() -> Dict[str, Any]:
+    """Temperature sensors in Home Assistant, to suggest for a room
+    controller (ADR-0059). Empty when Home Assistant is not reachable."""
+    try:
+        (states,) = await _ha_ws([{"type": "get_states"}])
+        found = [{"entity_id": s["entity_id"],
+                  "name": (s.get("attributes") or {}).get("friendly_name") or s["entity_id"]}
+                 for s in states if s["entity_id"].startswith("sensor.")
+                 and (s.get("attributes") or {}).get("device_class") == "temperature"]
+        return {"sensors": sorted(found, key=lambda s: s["name"].lower())}
+    except Exception as e:
+        logger.debug(f"Could not read Home Assistant sensors: {e}")
+        return {"sensors": []}
+
+
 @router.get("/status")
 async def get_status(request: Request) -> Dict[str, Any]:
     """Get system status"""

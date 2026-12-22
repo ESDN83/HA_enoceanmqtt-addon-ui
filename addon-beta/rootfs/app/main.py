@@ -28,6 +28,7 @@ from core.serial_handler import SerialHandler, RPS_HOLD_SECONDS, keep_level_when
 from core.device_manager import DeviceManager
 from core.eep_manager import EEPManager
 from core.mapping_manager import MappingManager
+from core.room_control import RoomControl, is_room_control
 from core.valve_control import ValveControl, is_valve
 from core.pilot_wire import PilotWire, is_pilot, ENTITY_MODE as PILOT_ENTITY_MODE
 from core.ventilation import Ventilation, is_ventilation
@@ -121,6 +122,7 @@ mapping_manager: MappingManager = None
 telegram_buffer: TelegramBuffer = None
 command_queue: CommandQueue = None
 valve_control: "ValveControl" = None
+room_control: "RoomControl" = None
 pilot_wire: "PilotWire" = None
 ventilation: "Ventilation" = None
 availability_task: asyncio.Task = None
@@ -142,7 +144,7 @@ _queue_trailing: Optional[asyncio.Task] = None
 async def lifespan(app: FastAPI):
     """Application lifespan - startup and shutdown"""
     global mqtt_handler, serial_handler, device_manager, eep_manager, mapping_manager, telegram_buffer
-    global availability_task, command_queue, valve_control, pilot_wire, ventilation
+    global availability_task, command_queue, valve_control, room_control, pilot_wire, ventilation
 
     logger.info("Starting EnOcean MQTT Add-on...")
 
@@ -234,6 +236,12 @@ async def lifespan(app: FastAPI):
             await _publish_discovery(device, mqtt_handler, mapping_manager, device_manager)
         valve_control.on_sender_assigned = _valve_discovery
 
+        # Room controller for heating actuators (ADR-0059). Its loop starts
+        # after the discovery is published.
+        room_control = RoomControl(CONFIG_PATH, serial_handler, device_manager, mqtt_handler)
+        await room_control.load()
+        serial_handler.room_control = room_control
+
         # Pilot wire modules: mode commands and measurement queries (ADR-0032).
         pilot_wire = PilotWire(serial_handler, device_manager, mqtt_handler, eep_manager)
         serial_handler.pilot_wire = pilot_wire
@@ -296,10 +304,14 @@ async def lifespan(app: FastAPI):
         mqtt_handler.set_device_command_callback(command_queue.submit)
         await _publish_gateway_state(force=True)
 
+    if room_control is not None:
+        room_control.start()
+
     # Store instances in app state for access in routes
     app.state.mqtt_handler = mqtt_handler
     app.state.serial_handler = serial_handler
     app.state.valve_control = valve_control
+    app.state.room_control = room_control
     app.state.device_manager = device_manager
     app.state.eep_manager = eep_manager
     app.state.mapping_manager = mapping_manager
@@ -949,6 +961,13 @@ async def _handle_device_command(device_name: str, payload: str, entity: str = N
         valve = device_manager.get_device(device_name)
         if is_valve(valve):
             await valve_control.handle_command(valve, payload, entity)
+            return
+
+    # A room controller sends set point and room temperature (ADR-0059).
+    if room_control is not None and device_manager is not None:
+        controller = device_manager.get_device(device_name)
+        if is_room_control(controller):
+            await room_control.handle_command(controller, payload, entity)
             return
 
     # A ventilation unit (D2-50) takes a mode or a status request (ADR-0046).

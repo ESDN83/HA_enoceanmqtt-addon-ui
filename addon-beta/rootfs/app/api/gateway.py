@@ -30,7 +30,8 @@ class ActorTeachInRequest(BaseModel):
     sender_offset: int = 1  # Offset from base ID (1-127)
     gateway: str = ""  # name of the gateway to teach through, "" = gateway 1 (ADR-0057)
     # "switch"/"cover" -> F6 rocker, "light" -> A5-38-08,
-    # "cover_gfvs" -> A5-3F-7F, the Eltako shutter command path (#40)
+    # "cover_gfvs" -> A5-3F-7F, the Eltako shutter command path (#40),
+    # "climate" -> A5-10-06, the app as room controller (ADR-0059)
     actuator_type: str = "switch"
     # cover_gfvs only: how often the sequence is repeated. One is the
     # right answer, see send_a5_3f_teach_in (#40).
@@ -147,6 +148,9 @@ async def teach_in_actuator(req: ActorTeachInRequest, request: Request) -> Dict[
         )
         plural = "round" if rounds == 1 else "rounds"
         teach_type = f"A5-3F-7F (Eltako GFVS, {rounds} {plural})"
+    elif req.actuator_type == "climate":
+        success = await serial_handler.send_room_teach_in(req.sender_offset)
+        teach_type = "A5-10-06 (Room controller)"
     else:
         success = await serial_handler.send_f6_teach_in(dest, req.sender_offset)
         teach_type = "F6 (RPS Rocker)"
@@ -200,6 +204,15 @@ async def teach_in_repeat(req: RepeatTeachInRequest, request: Request) -> Dict[s
             detail="GFVS is taught in once, not repeatedly: repeated rounds "
                    "reach an actuator that has already locked its learn mode "
                    "and have locked one up. Use Send Teach-In instead."
+        )
+
+    if req.actuator_type == "climate":
+        # The actuator learns one controller per channel, chosen by its dial.
+        # A repeat still running while the dial moves on would be learned
+        # into the next channel (ADR-0059).
+        raise HTTPException(
+            status_code=400,
+            detail="A room controller is taught in with one telegram per channel. Use Send Teach-In instead."
         )
 
     sender_id = serial_handler.get_sender_id(req.sender_offset)
@@ -269,7 +282,7 @@ async def test_actuator(req: TestActuatorRequest, request: Request) -> Dict[str,
 
     command = req.command.strip().upper()
     allowed = {"light": ("ON", "OFF"), "switch": ("ON", "OFF"),
-               "cover": ("OPEN", "CLOSE", "STOP")}.get(device.actuator_type, ())
+               "cover": ("OPEN", "CLOSE", "STOP"), "climate": ("SEND",)}.get(device.actuator_type, ())
     if command not in allowed:
         raise HTTPException(
             status_code=400,

@@ -738,5 +738,12 @@
   "profile.col_telegram": "In the telegram",
   "profile.col_ha": "In Home Assistant",
   "profile.used_by": "Used by",
-  "profile.used_by_none": "No device uses this profile yet."
+  "profile.used_by_none": "No device uses this profile yet.",
+  "teach_in.climate_hint": "The app takes the place of a room temperature controller. One telegram per channel, each channel with its own sender offset. Set the channel on the actuator, switch it to learn mode, then send. A room controller already learned on that channel is replaced. Leave the address empty if the actuator has no radio address of its own (F4H12).",
+  "teach_in.actuator_climate": "Actuator: Heating",
+  "devform.sec_climate": "Heating",
+  "devform.sec_climate_hint": "Only for the role Heating, profile A5-10-06.",
+  "teach_in.temperature_entity": "Room temperature from *",
+  "teach_in.temperature_entity_hint": "Any temperature sensor in Home Assistant. The app sends it to the actuator together with the set point, at least every 10 minutes. Without a temperature nothing is sent, and the actuator switches to its own fault operation after about an hour. If the actuator has no radio address, enter the Sender ID as address too.",
+  "device.send_now": "Send now"
 }

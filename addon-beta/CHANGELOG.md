@@ -1,5 +1,15 @@
 # Changelog
 
+## [Unreleased]
+
+### Added
+
+- **Heating actuators Eltako F4H12** (forum post 91, ADR-0059): the app takes
+  the place of the room temperature controller. A thermostat in Home
+  Assistant sets the temperature, the room temperature comes from any Home
+  Assistant sensor, and the app sends both regularly (A5-10-06). Built from
+  Eltako's documents, not yet confirmed on real hardware: testers wanted.
+
 ## [1.8.9-beta2] - 2026-12-16 (beta channel)
 
 ### Added

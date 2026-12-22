@@ -139,12 +139,18 @@ function toggleGfvsOptions(select) {
     if (rounds) rounds.style.display = gfvs ? '' : 'none';
     const hint = document.getElementById('gfvs-hint');
     if (hint) hint.style.display = gfvs ? '' : 'none';
+    // A room controller is one telegram per channel: a repeat would be learned
+    // into the next channel once the dial moves on (ADR-0059).
+    const climate = select.value === 'climate';
+    const climateHint = document.getElementById('climate-hint');
+    if (climateHint) climateHint.style.display = climate ? '' : 'none';
     const repeat = document.getElementById('btn-repeat-teach-in');
-    if (repeat) repeat.style.display = gfvs ? 'none' : '';
+    if (repeat) repeat.style.display = gfvs || climate ? 'none' : '';
 }
 function teachInProtocol(actuatorType) {
     if (actuatorType === 'light') return 'A5-38-08 (Central Command)';
     if (actuatorType === 'cover_gfvs') return 'A5-3F-7F (Eltako GFVS)';
+    if (actuatorType === 'climate') return 'A5-10-06';
     return 'F6 (Rocker)';
 }
 function teachInRounds() {
@@ -157,7 +163,8 @@ async function sendActuatorTeachIn() {
     const actuatorType = document.getElementById('actuator-type-teach-in').value;
     const resultDiv = document.getElementById('actuator-teach-in-result');
 
-    if (!address) {
+    // An F4H12 has no radio address of its own, its sender ID stands in
+    if (!address && actuatorType !== 'climate') {
         resultDiv.innerHTML = '<div class="alert alert-danger">Enter the actuator address</div>';
         resultDiv.style.display = 'block';
         return;
@@ -172,7 +179,7 @@ async function sendActuatorTeachIn() {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-                destination: address, sender_offset: offset, gateway: teachGateway(),
+                destination: address || '0xFFFFFFFF', sender_offset: offset, gateway: teachGateway(),
                 actuator_type: actuatorType, repeats: teachInRounds()
             })
         });
@@ -185,7 +192,7 @@ async function sendActuatorTeachIn() {
                 <small class="text-muted">${data.message}</small><br><br>
                 <strong>${t('teach_in.next_step', 'Next')}:</strong> ${t('teach_in.next_step_desc', 'Use "Manual Entry" to add this device with sender ID')} <code>${data.sender_id}</code>
                 ${t('teach_in.and_actuator_type', 'and actuator type')} <code>${actuatorType === 'cover_gfvs' ? 'cover' : actuatorType}</code>
-                ${teachInSaveHtml(address, data.sender_id, actuatorType)}
+                ${teachInSaveHtml(address || data.sender_id, data.sender_id, actuatorType)}
             </div>`;
         } else {
             resultDiv.innerHTML = `<div class="alert alert-danger"><i class="bi bi-x-circle"></i> ${data.detail || t('common.unknown_error', 'Unknown error')}</div>`;
@@ -215,7 +222,7 @@ function saveActuatorAsDevice() {
         address: a.address,
         sender_id: a.sender_id,
         actuator_type: a.actuator_type,
-        eep: picked ? picked.eep : (a.actuator_type === 'light' ? 'A5-38-08' : 'F6-02-01'),
+        eep: picked ? picked.eep : ({ light: 'A5-38-08', climate: 'A5-10-06' }[a.actuator_type] || 'F6-02-01'),
         manufacturer: picked ? picked.manufacturer : 'Eltako',
         model: picked ? (picked.models || [])[0] : '',
     });

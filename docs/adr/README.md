@@ -63,3 +63,4 @@ Rules:
 - [0056](0056-encrypted-sending.md) Encrypted sending
 - [0057](0057-multiple-gateways.md) Multiple gateways
 - [0058](0058-new-ui.md): New UI on design tokens, still buildless
+- [0059](0059-room-controller.md): The app as a room controller for heating actuators

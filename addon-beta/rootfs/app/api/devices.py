@@ -3,6 +3,7 @@ Devices API - CRUD operations for EnOcean devices
 """
 
 import dataclasses
+import re
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, field_validator
 from typing import Optional, List, Dict, Any
@@ -39,6 +40,7 @@ class DeviceCreate(BaseModel):
     travel_time: Optional[int] = 0  # cover: full travel time in seconds, 0 = unknown
     position_control: Optional[bool] = False  # cover: Eltako GFVS teach-in done (A5-3F-7F)
     press_time: Optional[int] = 0  # cover, F6: Open/Close hold in ms, 0 = short press (ADR-0019)
+    temperature_entity: Optional[str] = ""  # climate: HA sensor with the room temperature (ADR-0059)
     channel: Optional[int] = 0  # multi-channel actuators (D2-01-11/12): 0 or 1
     availability_timeout: Optional[int] = 0  # minutes of silence before unavailable; 0 = never (#37)
 
@@ -63,6 +65,7 @@ class DeviceUpdate(BaseModel):
     travel_time: Optional[int] = None
     position_control: Optional[bool] = None
     press_time: Optional[int] = None
+    temperature_entity: Optional[str] = None
     channel: Optional[int] = None
     availability_timeout: Optional[int] = None
 
@@ -248,6 +251,20 @@ def _refuse_identity_clash(device_manager, candidate, exclude: str = ""):
         )
 
 
+def _check_room_control(device):
+    """400 if a room controller could not work as configured (ADR-0059)."""
+    from core.room_control import ROOM_EEP, is_room_control
+    if not is_room_control(device):
+        return
+    if device.eep_id.upper() != ROOM_EEP:
+        raise HTTPException(status_code=400, detail=f"A room controller needs profile {ROOM_EEP}")
+    if not re.fullmatch(r"(0[xX])?[0-9a-fA-F]{8}", device.sender_id or ""):
+        raise HTTPException(status_code=400, detail="A room controller needs the sender ID it was taught in with")
+    if not re.fullmatch(r"[a-z0-9_]+\.[a-z0-9_]+", device.temperature_entity or ""):
+        raise HTTPException(status_code=400, detail="A room controller needs a Home Assistant sensor for the "
+                                                    "room temperature, e.g. sensor.living_room_temperature")
+
+
 @router.post("")
 async def create_device(device: DeviceCreate, request: Request) -> Dict[str, Any]:
     """Create a new device"""
@@ -280,10 +297,12 @@ async def create_device(device: DeviceCreate, request: Request) -> Dict[str, Any
         travel_time=max(0, int(device.travel_time or 0)),
         position_control=bool(device.position_control),
         press_time=_clamp_press_time(device.press_time),
+        temperature_entity=(device.temperature_entity or "").strip(),
         channel=int(device.channel or 0),
         availability_timeout=max(0, int(device.availability_timeout or 0))
     )
 
+    _check_room_control(new_device)
     _refuse_identity_clash(device_manager, new_device)
 
     success = await device_manager.add_device(new_device)
@@ -353,11 +372,14 @@ async def update_device(name: str, update: DeviceUpdate, request: Request) -> Di
         update_data["position_control"] = bool(update.position_control)
     if update.press_time is not None:
         update_data["press_time"] = _clamp_press_time(update.press_time)
+    if update.temperature_entity is not None:
+        update_data["temperature_entity"] = update.temperature_entity.strip()
     if update.availability_timeout is not None:
         update_data["availability_timeout"] = max(0, int(update.availability_timeout))
     if update.channel is not None:
         update_data["channel"] = int(update.channel)
 
+    _check_room_control(dataclasses.replace(device, **update_data))
     identity_fields = {k: v for k, v in update_data.items()
                        if k in ("address", "sender_id", "rorg", "func", "type", "channel")}
     if identity_fields:
@@ -438,6 +460,9 @@ async def update_device(name: str, update: DeviceUpdate, request: Request) -> Di
                 valve_control = getattr(request.app.state, "valve_control", None)
                 if valve_control is not None:
                     valve_control.rename(old_name, name)
+                room_control = getattr(request.app.state, "room_control", None)
+                if room_control is not None:
+                    room_control.rename(old_name, name)
                 await mqtt_handler.clear_device_topics(old_name)
         except Exception as e:
             import logging
@@ -518,6 +543,9 @@ async def delete_device(name: str, request: Request) -> Dict[str, str]:
         except Exception as e:
             import logging
             logging.getLogger(__name__).error(f"Failed to remove discovery for {name}: {e}")
+    room_control = getattr(request.app.state, "room_control", None)
+    if room_control is not None:
+        room_control.forget(device.name)
     serial_handler = getattr(request.app.state, "serial_handler", None)
     if getattr(serial_handler, "secure", None) is not None and not device_manager.get_devices_by_address(address):
         serial_handler.secure.forget(address)  # a secure key outlives no device (#62)

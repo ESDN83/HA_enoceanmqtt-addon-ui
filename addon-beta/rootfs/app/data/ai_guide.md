@@ -61,7 +61,7 @@ saved. State topic `enoceanmqtt/<device name>/state`, commands on
    `rorg`, `func`, `type` (hex, e.g. `A5`, `20`, `01`), optional `room`,
    `manufacturer`, `model` (hardware type), `description`.
 4. Actuators (something that is switched or moved) also need
-   `actuator_type` (`switch`, `light`, `cover`) and a `sender_id`: the
+   `actuator_type` (`switch`, `light`, `cover`, `climate`) and a `sender_id`: the
    gateway base ID plus an offset, one offset per actuator. The actuator has
    to learn that sender, see teach-in below.
 5. Device names are a key and an MQTT topic, and the base of the entity ID
@@ -101,7 +101,8 @@ configs are cleared, unless a remaining device publishes the same unique ID.
 - **Sending a teach-in** to an actuator in learn mode:
   `POST /api/gateway/teach-in-actuator` with `destination`, `sender_offset`,
   `actuator_type` (`switch`/`cover` send a rocker, `light` sends A5-38-08,
-  `cover_gfvs` the Eltako position path). The actuator must be in learn mode
+  `cover_gfvs` the Eltako position path, `climate` one A5-10-06 telegram as
+  a room controller). The actuator must be in learn mode
   first; the user does that at the device. With several gateways add
   `gateway` (its name, empty = the first): the sender comes from that
   gateway's Base ID range and the actuator then belongs to it.
@@ -242,6 +243,26 @@ configs are cleared, unless a remaining device publishes the same unique ID.
   reading is published. A counter reset or replaced module therefore shows
   up after a second reading, not at once. Log: "implausible, held back",
   "confirmed by a second reading".
+
+### Heating actuators, the app as room controller (Eltako F4H12, not confirmed on hardware)
+- Profile `A5-10-06` with `actuator_type: climate`, one device per channel,
+  each with its own sender ID. An F4H12 has no radio address: use the sender
+  ID as `address` too.
+- `temperature_entity` is required: a Home Assistant sensor with the room
+  temperature. `GET /api/system/ha-temperature-sensors` lists candidates.
+- Teach-in: `actuator_type: climate`, `destination: 0xFFFFFFFF`. One telegram
+  per channel; `teach-in-repeat` refuses it on purpose, a repeat could be
+  learned into the next channel.
+- Home Assistant gets a climate entity (heat, off, 8 to 30 °C) and *Last
+  Sent*. Off sends 8 °C, the actuator's frost protection.
+- Sent on every command, on a change of 0.3 K and at least every 10 minutes.
+  Without a room temperature nothing is sent; after one hour the actuator
+  goes into fault operation. *Last Sent* standing still: check the sensor
+  and the log lines `Room controller <name>`.
+- A sensor stuck at its last value is not detected: give it an availability
+  timeout.
+- MQTT by hand: `<prefix>/<device>/set` takes a temperature, `heat` or `off`.
+- A plain A5-10-06 room panel is a sensor, leave its role empty.
 
 ### Radiator valves (A5-20-01, Micropelt MVA004 / SAM)
 - The valve listens only about one second after it transmits. The app

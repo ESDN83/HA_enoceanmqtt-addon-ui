@@ -23,6 +23,7 @@ from dataclasses import dataclass
 from core.rocker_events import is_rocker
 from core.button_events import has_button_events
 from core.profile_mappings import MERGE_EEPS, merge_state as merge_profile_state
+from core.room_control import TEACH_IN as ROOM_TEACH_IN, is_room_control
 from core.valve_control import is_valve
 from core.ventilation import is_ventilation, merge_state as merge_ventilation_state
 from core.secure import RORG_SEC, RORG_SEC_ENCAPS, RORG_SEC_TI, SecureSendError
@@ -40,7 +41,7 @@ DEDUP_SECONDS = 0.3
 _SHARED = frozenset({
     "device_manager", "mqtt_handler", "eep_manager", "telegram_buffer",
     "_telegram_callbacks", "_teach_in_callback", "_pending_senders",
-    "valve_control", "pilot_wire", "rocker_events", "button_events", "secure",
+    "valve_control", "room_control", "pilot_wire", "rocker_events", "button_events", "secure",
     "recom", "_rps_sender_locks", "_cover_commands", "_cover_motion",
     "_cover_stop_sent", "_unknown_logged", "_base_id_file",
 })
@@ -291,6 +292,8 @@ class SerialHandler:
         # Radiator valves that only listen right after they transmit
         # (A5-20-01, ADR-0029); set by main once everything exists.
         self.valve_control = None
+        # Plays a room controller for heating actuators (ADR-0059)
+        self.room_control = None
         # Pilot wire modules (D2-01-0C, ADR-0032); set by main.
         self.pilot_wire = None
         # Rocker button events and device triggers (#56, ADR-0042); set by main.
@@ -1546,6 +1549,8 @@ class SerialHandler:
                 payload = dict(decoded)
                 if self.valve_control is not None and is_valve(target):
                     payload.update(self.valve_control.state_fields(target.name))
+                if self.room_control is not None and is_room_control(target):
+                    payload.update(self.room_control.state_fields(target.name))
                 if is_ventilation(target) and self.mqtt_handler is not None:
                     payload = merge_ventilation_state(self.mqtt_handler.get_last_state(target.name), payload)
                 if str(target.eep_id).upper() in MERGE_EEPS and self.mqtt_handler is not None:
@@ -2292,6 +2297,19 @@ class SerialHandler:
 
         logger.info("=== DIMMER TEACH-IN COMPLETE === (3 steps, 4 telegrams)")
         return True
+
+    async def send_room_teach_in(self, sender_offset: int = 1) -> bool:
+        """Teach the app in as a room controller, A5-10-06 (ADR-0059).
+
+        One telegram and nothing else: an actuator in learn mode learns the
+        next signal it hears, so a pre-teach or a rocker fallback as for
+        dimmers would be learned instead."""
+        sender_id = self.get_sender_id(sender_offset)
+        if sender_id is None:
+            logger.error("Cannot send teach-in: base ID not read yet")
+            return False
+        logger.info(f"Room controller teach-in: {ROOM_TEACH_IN.hex().upper()} from 0x{sender_id:08X}")
+        return bool(await self.send_telegram(sender_id=sender_id, rorg=0xA5, data=ROOM_TEACH_IN))
 
     # --- Eltako shutter command path, EEP A5-3F-7F ------------------------
     # Eltako, "Inhalte der Eltako-Funktelegramme", sections FJ62/12-36V DC,

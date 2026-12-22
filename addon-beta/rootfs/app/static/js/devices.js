@@ -629,6 +629,16 @@ function toggleSenderIdField(select) {
             if (input) input.value = '';
         }
     }
+    const climateGroup = document.getElementById('temperature-entity-group');
+    if (climateGroup) {
+        const climate = select.value === 'climate';
+        climateGroup.style.display = climate ? '' : 'none';
+        const input = climateGroup.querySelector('input');
+        input.required = climate;
+        if (!climate) input.value = '';
+        const eep = ['rorg', 'func', 'type'].map(n => document.querySelector(`#device-form [name="${n}"]`));
+        if (climate && eep.every(el => !el.value)) ['A5', '10', '06'].forEach((v, i) => { eep[i].value = v; });
+    }
     // The press duration is a cover setting too: some shutter receivers only
     // travel on a long press (Flextron ALADIN, ADR-0019).
     const pressGroup = document.getElementById('press-time-group');
@@ -881,6 +891,7 @@ async function editDevice(name) {
         if (invertCb) invertCb.checked = !!device.invert;
         const travelField = document.querySelector('#device-form [name="travel_time"]');
         if (travelField) travelField.value = device.travel_time || '';
+        document.querySelector('#device-form [name="temperature_entity"]').value = device.temperature_entity || '';
         const pressField = document.querySelector('#device-form [name="press_time"]');
         if (pressField) pressField.value = device.press_time || '';
         const posCb = document.querySelector('#device-form [name="position_control"]');
@@ -1062,7 +1073,8 @@ async function showDeviceDetail(name) {
                 <div id="secure-result" class="small"></div>
             </div></details>` : '';
 
-        const testButtons = !device.actuator_type ? '' : device.actuator_type === 'cover' ? `
+        const testButtons = !device.actuator_type ? '' : device.actuator_type === 'climate' ? `
+            <button type="button" class="u-btn" data-test-command="SEND"><i class="bi bi-broadcast"></i> ${t('device.send_now', 'Send now')}</button>` : device.actuator_type === 'cover' ? `
             <button type="button" class="u-btn" data-test-command="OPEN"><i class="bi bi-arrow-up"></i> ${t('device.open', 'Open')}</button>
             <button type="button" class="u-btn" data-test-command="STOP"><i class="bi bi-stop-fill"></i> ${t('device.stop', 'Stop')}</button>
             <button type="button" class="u-btn" data-test-command="CLOSE"><i class="bi bi-arrow-down"></i> ${t('device.close', 'Close')}</button>` : `
@@ -1220,6 +1232,20 @@ async function loadHaAreas() {
         list.replaceChildren(...areas.map(name => Object.assign(document.createElement('option'), { value: name })));
     } catch (e) {
         _haAreasLoaded = false;
+    }
+}
+
+let _haTemperatureSensorsLoaded = false;
+async function loadHaTemperatureSensors() {
+    if (_haTemperatureSensorsLoaded) return;
+    _haTemperatureSensorsLoaded = true;
+    try {
+        const resp = await fetch(getApiUrl('/api/system/ha-temperature-sensors'));
+        const { sensors } = await resp.json();
+        document.getElementById('ha-temperature-sensors').replaceChildren(...sensors.map(s =>
+            Object.assign(document.createElement('option'), { value: s.entity_id, label: s.name })));
+    } catch (e) {
+        _haTemperatureSensorsLoaded = false;
     }
 }
 
