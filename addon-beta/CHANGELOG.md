@@ -12,6 +12,9 @@
   telegram with the bits each field uses, help and ready examples.
 - Saving a profile or mapping updates the entities in Home Assistant right
   away, no restart needed.
+- **uvicorn 0.56.0** (was 0.55.0) and **fastapi 0.168.0** (was 0.166.0): new
+  options the app does not use, and fixes for shutdown edge cases. Dependabot
+  PRs #86 and #87.
 
 ### Fixed
 
