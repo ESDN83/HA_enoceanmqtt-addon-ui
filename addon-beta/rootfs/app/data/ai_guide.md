@@ -11,7 +11,7 @@ differently from what the EEP specification suggests.
   teach-in, restore, restart). Show what you will send.
 - Never delete devices or Home Assistant entities the user did not name.
   Devices of an old EnOcean app that are not configured here are the user's
-  to remove (Settings, Devices, the device, menu, Delete).
+  to remove (Settings, Devices, the device, Delete).
 - One app per transceiver. If another EnOcean app or integration runs on the
   same stick, stop it first.
 - Field names are the ones of the API, profiles are written `RORG-FUNC-TYPE`

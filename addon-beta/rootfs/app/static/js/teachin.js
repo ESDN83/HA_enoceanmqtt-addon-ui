@@ -551,8 +551,10 @@ function resetTeachInPage() {
     document.getElementById('teach-found').innerHTML = '';
     // Editing shows this help folded, whatever the last visit left open
     document.querySelector('#teach-help-manual details')?.removeAttribute('open');
-    // A device picked on an earlier visit would put its profile on the next actuator
+    // A device picked on an earlier visit would put its profile on the next actuator,
+    // and the last actuator's address would end up on it
     _catalogDevice = null;
+    document.getElementById('actuator-address').value = '';
     const search = document.getElementById('catalog-search');  // built by initTeachHelp on the first visit
     if (search) {
         search.value = '';

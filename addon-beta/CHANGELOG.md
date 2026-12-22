@@ -1,6 +1,22 @@
 # Changelog
 
-## [Unreleased]
+## [1.8.9-beta3] - 2026-12-22 (beta channel)
+
+### Changed
+
+- **New web UI** (ADR-0058), made for phone and desktop, light and dark. The
+  dashboard names what does not work and which devices it affects. Devices are
+  one list with a *Problems* filter, the card view is gone. Profiles, mappings
+  and snippets work as before.
+- **Profile editor as a page**: paste a whole profile at once, a picture of the
+  telegram with the bits each field uses, help and ready examples.
+- Saving a profile or mapping updates the entities in Home Assistant right
+  away, no restart needed.
+
+### Fixed
+
+- Saving a mapping in visual mode dropped settings it has no input for, such as
+  `payload_on` or `options`.
 
 ### Added
 

@@ -64,18 +64,28 @@ the last version for 32-bit systems.
 
 ## Web UI
 
+The screenshots below still show the previous design.
+
+The sidebar shows whether the gateways and MQTT are connected, on a phone the
+bar at the bottom does. A tap opens the menu there.
+
 ![Devices](https://github.com/user-attachments/assets/0e7981a0-9db0-4e63-9bd1-2bd4d20c5c85)
 
 ### Dashboard
-Overview with connection status, device counts, recent telegrams and unknown device detection.
+What does not work comes first, for example a gateway that is offline and the
+devices that no longer get commands because of it. Below: connections, device
+counts, recent telegrams and unknown devices.
 
 ### Devices
 List and manage all configured EnOcean devices. Add, edit, or remove devices.
 - Search by name, address, profile, room or description.
 - Sort by name (A-Z, Z-A), last seen, status (offline devices first) or room
   (grouped under room headings, "No room" last).
-- Show the devices as cards or as a compact list. Sort and view are
-  remembered in the browser.
+- *Problems* shows only the devices that need attention.
+- Each row shows the last value and how the device is reached. The sort order
+  is remembered in the browser.
+- A click opens the device: state and test, telegrams, properties. *Edit
+  Device* and *Delete* are there.
 
 ### EEP Profiles
 Browse the complete EnOcean Equipment Profile tree with dedicated sections for
@@ -105,8 +115,18 @@ version* brings the shipped one back (your edit is kept as a `.bak` file).
 *Remove* hides a bundled profile for good; it is listed under *Removed bundled
 profiles* with a *Restore* button.
 
-When a mapping field is removed or changed, its old entity is removed from
-Home Assistant at the next start of the app.
+The profile editor is a page of its own. RORG, FUNC and TYPE, the fields as
+JSON and the mapping (by selection or as text) work as before, and older
+profiles and snippets from the forum still fit. New:
+
+- *Paste whole profile* takes a complete profile as YAML or JSON and spreads it
+  over the fields. Nothing is saved until you click *Save Profile*.
+- A picture of the telegram shows which bits each field uses, and overlaps.
+- *Help* explains bits and field types and inserts ready examples.
+
+Saving, resetting or removing a profile or a mapping updates the entities of
+all devices that use it right away. An entity that no longer exists is removed
+from Home Assistant.
 
 ![Custom Profile](https://github.com/user-attachments/assets/8da98b5c-14cf-4e4e-a26a-cc31aac98e67)
 

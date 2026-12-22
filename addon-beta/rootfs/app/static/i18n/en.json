@@ -705,7 +705,7 @@
   "editor.adv_precision": "decimal places",
   "editor.adv_text": "In text mode any valid MQTT discovery field works",
   "editor.h_tips": "Tips",
-  "editor.tip_raw": "Raw data is on the dashboard under Latest telegrams: change the state on the device and compare which bit flips",
+  "editor.tip_raw": "Raw data is on the dashboard under Recent Telegrams: change the state on the device and compare which bit flips",
   "editor.tip_bits": "1-bit fields have the values \"0\" and \"1\"",
   "editor.tip_replace": "Same RORG-FUNC-TYPE as a standard profile: your profile replaces it",
   "editor.discard_title": "Discard changes?",
