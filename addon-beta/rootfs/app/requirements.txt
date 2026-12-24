@@ -15,7 +15,7 @@ paho-mqtt==2.2.0
 
 # XML/YAML Processing
 lxml==6.2.1
-pyyaml==6.0.4
+pyyaml==6.0.5
 
 # Async support
 aiofiles==25.1.0
