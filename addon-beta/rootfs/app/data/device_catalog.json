@@ -228,11 +228,10 @@
       ],
       "id_where": "No radio ID needed, the app uses the Sender ID as address.",
       "notes": [
-        "Not yet confirmed on real hardware, please report.",
         "No state from the actuator: Home Assistant shows what was sent.",
         "After one hour without a telegram the actuator switches to fault operation, its LED blinks slowly. The app sends at least every 10 minutes while the sensor has a value."
       ],
-      "source": "Eltako manual 30 400 132 and \"Inhalte der Eltako-Funktelegramme\"",
+      "source": "Forum post 95: teach-in and valve control confirmed by HS1255 on 1.8.9-beta3, Eltako manual 30 400 132",
       "art": "din14"
     },
     {

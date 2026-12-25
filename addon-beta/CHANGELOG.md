@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.8.9-beta4] - 2026-12-25 (beta channel)
+
+### Changed
+
+- **Eltako F4H12 confirmed on real hardware** by HS1255, behind a FAM12:
+  teach-in, the valve opens and closes with the target temperature, and the
+  fault operation ends when the app sends again.
+- **PyYAML 6.0.5** (was 6.0.4): fixes merge keys, which 6.0.4 broke, and
+  CVE-2026-142207. Dependabot PR #89.
+- **python-multipart 0.0.37** (was 0.0.34): security fixes for uploads.
+  Dependabot PR #90.
+- **fastapi 0.168.3** (was 0.168.0) and **uvicorn 0.58.0** (was 0.56.0): one
+  small fix and options the app does not use. Dependabot PRs #88 and #91.
+
 ## [1.8.9-beta3] - 2026-12-22 (beta channel)
 
 ### Changed

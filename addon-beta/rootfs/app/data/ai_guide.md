@@ -244,7 +244,7 @@ configs are cleared, unless a remaining device publishes the same unique ID.
   up after a second reading, not at once. Log: "implausible, held back",
   "confirmed by a second reading".
 
-### Heating actuators, the app as room controller (Eltako F4H12, not confirmed on hardware)
+### Heating actuators, the app as room controller (Eltako F4H12, confirmed on hardware)
 - Profile `A5-10-06` with `actuator_type: climate`, one device per channel,
   each with its own sender ID. An F4H12 has no radio address: use the sender
   ID as `address` too.

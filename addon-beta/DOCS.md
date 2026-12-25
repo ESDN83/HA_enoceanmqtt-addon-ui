@@ -430,7 +430,8 @@ Teach-In" has to be clicked several times in a row:
 
 ### Heating Actuators (Eltako F4H12, A5-10-06)
 
-Not yet confirmed on real hardware, please report.
+Confirmed on a real F4H12 behind a FAM12: teach-in, opening and closing the
+valve, and recovery from the fault operation.
 
 - The actuator compares set point and room temperature itself. The app takes
   the place of the room temperature controller and sends both.

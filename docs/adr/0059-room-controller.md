@@ -1,6 +1,6 @@
 # ADR-0059: The app as a room controller for heating actuators
 
-Status: accepted, not confirmed on hardware (branch `neue-ui`)
+Status: accepted, confirmed on a real F4H12 behind a FAM12 (HS1255, forum post 95)
 
 ## Context
 

@@ -1,11 +1,11 @@
 # Web Framework
-fastapi==0.168.0
+fastapi==0.168.3
 # Plain uvicorn: the [standard] extras (uvloop, httptools, watchfiles,
 # python-dotenv) are not used. WebSocket support comes from the websockets pin
 # below.
-uvicorn==0.56.0
+uvicorn==0.58.0
 jinja2==3.1.6
-python-multipart==0.0.34
+python-multipart==0.0.37
 
 # EnOcean Communication
 pyserial==3.5
@@ -15,7 +15,7 @@ paho-mqtt==2.2.0
 
 # XML/YAML Processing
 lxml==6.2.1
-pyyaml==6.0.4
+pyyaml==6.0.5
 
 # Async support
 aiofiles==25.1.0

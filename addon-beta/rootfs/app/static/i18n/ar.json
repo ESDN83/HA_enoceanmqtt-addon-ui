@@ -536,7 +536,7 @@
   "editor.paste_hint": "الصق ملف تعريف كاملًا دفعة واحدة (YAML أو JSON كما تم حفظه أو تصديره). تنتقل الأجزاء إلى الحقول المعتادة أدناه حيث يمكنك متابعة التحرير. لا يُحفظ شيء حتى تنقر على «حفظ الملف».",
   "editor.paste_apply": "تحقق وتطبيق",
   "editor.paste_empty": "لم يُلصق شيء بعد",
-  "editor.paste_shape": "المتوقع ملف تعريف بصيغة YAML أو JSON ‏(profile و ha_mapping، أو قائمة fields).",
+  "editor.paste_shape": "المتوقع ملف تعريف بصيغة YAML أو JSON (profile و ha_mapping، أو قائمة fields).",
   "editor.paste_bad_mapping": "يجب أن يحتوي ha_mapping على الاختصارات مع إعداداتها",
   "editor.paste_nothing": "لم يُعثر على بيانات ملف تعريف في النص",
   "editor.paste_overwrite_title": "استبدال محتوى المحرر؟",
